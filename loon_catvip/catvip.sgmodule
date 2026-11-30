@@ -1,0 +1,17 @@
+#!name=猫咪聊+漂流瓶 VIP解锁
+#!desc=改 userInfo/wechatLogin/im-userInfo/hasRecharged 的 VIP 字段。导入后需把微信彻底杀后台重开才生效。
+#!author=xiaoya
+#!date=2026-11-30
+
+[MITM]
+hostname = nml-api.miliaoshejao.com, qqh-api.miliaoshejao.com
+
+[Body Rewrite]
+http-response-jq ^https?://nml-api\.miliaoshejao\.com/api/user/userInfo '.result.is_vip=1 | .result.vip_endtime=2147483647 | .result.vip_date=36500 | .result.user_identity=2 | .result.level=10 | .result.exp_num=999999'
+http-response-jq ^https?://nml-api\.miliaoshejao\.com/api/wallet/hasRecharged '.result.has_recharged=1'
+http-response-jq ^https?://nml-api\.miliaoshejao\.com/api/login/wechatLogin '.result.is_vip=1 | .result.vip_endtime=2147483647 | .result.vip_date=0'
+http-response-jq ^https?://nml-api\.miliaoshejao\.com/api/im/userInfo '.result.is_vip=1 | .result.vip_endtime=2147483647 | .result.vip_date=36500'
+http-response-jq ^https?://qqh-api\.miliaoshejao\.com/api/user/userInfo '.result.is_vip=1 | .result.vip_endtime=2147483647 | .result.vip_date=36500 | .result.user_identity=2 | .result.level=10 | .result.exp_num=999999'
+http-response-jq ^https?://qqh-api\.miliaoshejao\.com/api/wallet/hasRecharged '.result.has_recharged=1'
+http-response-jq ^https?://qqh-api\.miliaoshejao\.com/api/login/wechatLogin '.result.is_vip=1 | .result.vip_endtime=2147483647 | .result.vip_date=0'
+http-response-jq ^https?://qqh-api\.miliaoshejao\.com/api/im/userInfo '.result.is_vip=1 | .result.vip_endtime=2147483647 | .result.vip_date=36500'
