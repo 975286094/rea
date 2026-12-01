@@ -80,13 +80,9 @@ function processBody(raw){
   var m3u8Obj=data.m3u8||(data.watchInfo&&data.watchInfo.m3u8);
   var tria4k=data.tria4kPlayInfo||(data.watchInfo&&data.watchInfo.tria4kPlayInfo);
   var found=[];
-  if(m3u8Obj&&m3u8Obj.url&&newSign){var p=decryptM3u8(m3u8Obj.url,newSign);if(p){m3u8Obj.decryptedM3u8=p;found.push({label:'HD',url:p});console.log('[rrvideo-loon] m3u8:',p);}}
-  if(tria4k&&tria4k.url&&newSign){var p4=decryptM3u8(tria4k.url,newSign);if(p4){tria4k.decryptedM3u8=p4;found.push({label:'4K',url:p4});console.log('[rrvideo-loon] 4K m3u8:',p4);}}
-  if(tria4k&&(tria4k.url||tria4k.decryptedM3u8)){
-    data.currentQuality='UHD4K';
-    if(Array.isArray(data.sortedItems)&&!data.sortedItems.some(function(x){return /4K/i.test(x.qualityCode||'');}))data.sortedItems.push({qualityCode:'UHD4K',qualityDescription:'4K 超高清'});
-  }
-  function notify(title,sub,content,url,autoDismiss){
+  if(m3u8Obj&&m3u8Obj.url&&newSign){var p=decryptM3u8(m3u8Obj.url,newSign);if(p){found.push({label:'HD',url:p});console.log('[rrvideo-loon] m3u8:',p);}}
+  if(tria4k&&tria4k.url&&newSign){var p4=decryptM3u8(tria4k.url,newSign);if(p4){found.push({label:'4K',url:p4});console.log('[rrvideo-loon] 4K m3u8:',p4);}}
+  function notify(title,sub,content,url){
     try{
       var attach=url?{openUrl:url}:undefined;
       $notification.post(title,sub,content,attach);
@@ -101,15 +97,18 @@ function processBody(raw){
     var reason=(auth&&auth.playRestricted===2)?'未登录或VIP受限，请先网页登录':(newSign?'响应无 m3u8 字段':'无签名');
     notify('人人视频 模块已触发','未拿到播放地址',reason,'',true);
   }
-  console.log('[rrvideo-loon] processed, found='+found.length);
+  console.log('[rrvideo-loon] processed (read-only), found='+found.length);
   return obj;
 }
 
 // ===== 入口 =====
+// 关键：只读放行，绝不改写响应。网页播放器逻辑保持原样。
+// 上一版把原始 headers（content-encoding: br）连同改写后的明文 JSON 一起回传，
+// 浏览器按 br 解压明文会崩，导致网页播放地址全丢。$done({}) 原样放行即可。
 if(typeof $response!=='undefined'&&$response){
   var body=$response.body;
-  var out=body?processBody(body):null;
-  $done(out?{status:$response.status,headers:Object.assign({},$response.headers),body:JSON.stringify(out)}:{});
+  if(body){try{processBody(body);}catch(e){console.log('[rrvideo-loon] process err:',e);}}
+  $done({});
 }else{
   var fs=require('fs');var input=process.argv[2];
   if(input&&fs.existsSync(input)){var r=processBody(fs.readFileSync(input,'utf8'));console.log(JSON.stringify(r,null,2).substring(0,2000));}
