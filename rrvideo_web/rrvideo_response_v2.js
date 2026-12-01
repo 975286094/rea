@@ -31,13 +31,42 @@ function aesCbcDecryptB64(cipherB64,keyStr,ivStr){var bin=atob(cipherB64),ct=[],
 // ===== AES 解密结束 =====
 
 var IV='b1da7878016e4e2b';
-var PLAYER_SCHEME='';
-var PLAYER_MODE='system';
+// 播放器映射（参考 Yu9191/RRSP.js）
+var PLAYER_MAP={
+  'senplayer':'SenPlayer://x-callback-url/play?url=',
+  'infuse':'infuse://x-callback-url/play?url=',
+  'fileball':'filebox://play?url=',
+  'vidhub':'open-vidhub://x-callback-url/open?url=',
+  'alook':'Alook://',
+  'vlc':'vlc://',
+  'kmplayer':'kmplayer://',
+  'iina':'iina://weblink?url=',
+  'nplayer':'nplayer-http://',
+  'safari':'http://'
+};
+// 从 $argument 解析播放器名（形如 player=Infuse&...）；默认 SenPlayer
+var _player='SenPlayer';
+try{
+  if(typeof $argument!=='undefined'&&$argument){
+    var m=/(?:^|&)player=([^&]+)/.exec($argument);
+    if(m&&m[1])_player=decodeURIComponent(m[1]);
+    var sm=/(?:^|&)scheme=([^&]+)/.exec($argument);
+    if(sm&&sm[1])PLAYER_MAP['custom']=decodeURIComponent(sm[1]);
+  }
+}catch(e){}
+var _scheme=PLAYER_MAP[_player.toLowerCase()]||PLAYER_MAP['senplayer'];
+var _custom=PLAYER_MAP['custom'];
 
 function buildPlayerUrl(m3u8){
-  if(PLAYER_MODE==='system'||!PLAYER_SCHEME)return m3u8;
-  if(PLAYER_MODE==='prefix')return m3u8.replace(/^https?:\/\//,PLAYER_SCHEME);
-  return PLAYER_SCHEME+encodeURIComponent(m3u8);
+  var base=m3u8.replace(/^https?:\/\//,''); // 去掉协议头，scheme 里已带
+  if(_custom){ // 自定义 scheme，支持 {url} 占位符
+    if(_custom.indexOf('{url}')>=0)return _custom.replace('{url}',encodeURIComponent(m3u8));
+    return _custom+encodeURIComponent(m3u8);
+  }
+  var p=_scheme.toLowerCase();
+  if(p==='http://'||p==='safari')return m3u8;           // Safari 直接开原链接
+  if(p==='alook://'||p==='vlc://'||p==='kmplayer://')return _scheme+base; // 前缀式
+  return _scheme+encodeURIComponent(m3u8);              // x-callback-url 式
 }
 function decryptM3u8(urlEnc,newSign){
   if(!urlEnc||!newSign||newSign.length<20)return null;

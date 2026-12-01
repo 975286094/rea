@@ -1,6 +1,8 @@
 #!name=人人视频网页版 4K 播放解锁 + 地址解密
 #!desc=针对 mh.yichengwlkj.com（人人视频短剧马甲站）：给 API 补 ct=web 头绕过版本校验，拦截 play/page 响应解密 AES 加密的 m3u8，强制 4K 画质，console 打印明文播放地址供外部播放器使用。需安装 MITM 证书。
 #!system=ios
+#!arguments=播放器:SenPlayer, 自定义Scheme:
+#!arguments-desc=播放器支持 SenPlayer/Infuse/Fileball/VidHub/Alook/VLC/KMPlayer/IINA/nPlayer/Safari
 #!author=xiaoya
 #!date=2026-12-01
 #!icon=https://mh.yichengwlkj.com/favicon.ico
@@ -9,13 +11,13 @@
 source_name = rrvideo_web_4k
 
 [MITM]
-hostname = api.yichengwlkj.com, mh.yichengwlkj.com, m.yichengwlkj.com
+hostname = api.yichengwlkj.com, mh.yichengwlkj.com, m.yichengwlkj.com, api.rrmj.plus
 
 [Header Rewrite]
-^https?://api\.yichengwlkj\.com/m-station/drama/ header replace ct web
-^https?://api\.yichengwlkj\.com/m-station/drama/ header replace clientType web
-^https?://api\.yichengwlkj\.com/m-station/drama/ header replace cv 1.10.43
-^https?://api\.yichengwlkj\.com/m-station/drama/ header replace clientVersion 1.10.43
+^https?://api\.(yichengwlkj\.com|rrmj\.plus)/m-station/drama/ header-replace ct web
+^https?://api\.(yichengwlkj\.com|rrmj\.plus)/m-station/drama/ header-replace clientType web
+^https?://api\.(yichengwlkj\.com|rrmj\.plus)/m-station/drama/ header-replace cv 1.10.43
+^https?://api\.(yichengwlkj\.com|rrmj\.plus)/m-station/drama/ header-replace clientVersion 1.10.43
 
 [Script]
-http-response ^https?://api\.yichengwlkj\.com/m-station/drama/(play|page) script-path=https://raw.githubusercontent.com/975286094/rea/main/rrvideo_web/rrvideo_response_v2.js, requires-body=true, tag=rrvideo_web_4k_v2, timeout=20
+http-response ^https?://api\.(yichengwlkj\.com|rrmj\.plus)/m-station/drama/(play|page) script-path=https://raw.githubusercontent.com/975286094/rea/main/rrvideo_web/rrvideo_response_v2.js, requires-body=true, argument=player={{{播放器}}}&scheme={{{自定义Scheme}}}, tag=rrvideo_web_4k_v2, timeout=20
