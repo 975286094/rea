@@ -1,0 +1,25 @@
+#!name = 人人视频网页版 4K播放解锁+地址解密 (Loon)
+#!desc = 针对 mh.yichengwlkj.com 人人视频短剧马甲站：补 ct=web 头绕过版本校验，拦截 play/page 响应解密 AES 加密的 m3u8，强制 4K 画质，通知点按丢外部播放器。需开启 MITM 并安装证书，需先在网页登录。
+#!author = 小雅
+#!date = 2026-12-01
+#!tag = 人人视频,4K,解密
+
+# 安装说明：
+# 1. Loon 新版语法（3.5.1/983+）。
+# 2. 脚本已用公网 raw 链接引用，导入本插件即用，无需手动放脚本。
+# 3. 需在「配置→MITM」安装证书并信任；网页先登录，否则 playRestricted=2 拿不到 m3u8。
+# 4. 播放器在导入插件时选择；选 nPlayer/Infuse 等，或填 customScheme 自定义（支持 {url} 占位符）。
+#!select = player,SenPlayer,Infuse,Fileball,VidHub,Alook,VLC,KMPlayer,IINA,nPlayer,Safari
+#!input = customScheme
+
+[rewrite]
+^https?://api\.(yichengwlkj\.com|rrmj\.plus)/m-station/drama/ header-replace ct web
+^https?://api\.(yichengwlkj\.com|rrmj\.plus)/m-station/drama/ header-replace clientType web
+^https?://api\.(yichengwlkj\.com|rrmj\.plus)/m-station/drama/ header-replace cv 1.10.43
+^https?://api\.(yichengwlkj\.com|rrmj\.plus)/m-station/drama/ header-replace clientVersion 1.10.43
+
+[Script]
+response if ${url} ~= /^https?:\/\/api\.(yichengwlkj\.com|rrmj\.plus)\/m-station\/drama\/(play|page)/ then script("https://raw.githubusercontent.com/975286094/rea/main/rrvideo_web/rrvideo_response.loon.js") with requires_body=true, tag="人人视频4K", timeout=20
+
+[MitM]
+hostname = api.yichengwlkj.com, mh.yichengwlkj.com, m.yichengwlkj.com, api.rrmj.plus
