@@ -63,6 +63,12 @@ function processBody(raw){
     var body=best.url.length>90?best.url.substring(0,90)+'…':best.url;
     try{$notification.post('人人视频 '+best.label+' 播放地址','点按用外部播放器播放',body,{url:buildPlayerUrl(best.url),'auto-dismiss':false,sound:true});}catch(e){console.log('[rrvideo] notify err:',e);}
   }
+  // 诊断通知：没拿到播放地址时提示原因（便于确认脚本工作 / 判断是否未登录）
+  if(!found.length&&typeof $notification!=='undefined'&&$notification.post){
+    var auth=data.authorityInfo;
+    var reason=(auth&&auth.playRestricted===2)?'未登录或VIP受限，请先网页登录':(newSign?'响应无 m3u8 字段':'无签名');
+    try{$notification.post('人人视频 模块已触发','未拿到播放地址',reason,{'auto-dismiss':true});}catch(e){}
+  }
   console.log('[rrvideo] processed, found='+found.length);
   return obj;
 }
