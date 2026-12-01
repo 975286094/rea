@@ -11,9 +11,6 @@ source_name = rrvideo_web_4k
 [MITM]
 hostname = api.yichengwlkj.com, mh.yichengwlkj.com, m.yichengwlkj.com
 
-[URL Rewrite]
-^https?://mh\.yichengwlkj\.com/api/video/(\d+) https://api.yichengwlkj.com/m-station/drama/play?dramaId=$1 302
-
 [Header Rewrite]
 ^https?://api\.yichengwlkj\.com/m-station/drama/ header replace ct web
 ^https?://api\.yichengwlkj\.com/m-station/drama/ header replace clientType web
