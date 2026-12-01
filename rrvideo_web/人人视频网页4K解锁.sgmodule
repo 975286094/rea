@@ -1,0 +1,24 @@
+#!name=人人视频网页版 4K 播放解锁 + 地址解密
+#!desc=针对 mh.yichengwlkj.com（人人视频短剧马甲站）：给 API 补 ct=web 头绕过版本校验，拦截 play/page 响应解密 AES 加密的 m3u8，强制 4K 画质，console 打印明文播放地址供外部播放器使用。需安装 MITM 证书。
+#!system=ios
+#!author=xiaoya
+#!date=2026-12-01
+#!icon=https://mh.yichengwlkj.com/favicon.ico
+
+[General]
+source_name = rrvideo_web_4k
+
+[MITM]
+hostname = api.yichengwlkj.com, mh.yichengwlkj.com, m.yichengwlkj.com
+
+[URL Rewrite]
+^https?://mh\.yichengwlkj\.com/api/video/(\d+) https://api.yichengwlkj.com/m-station/drama/play?dramaId=$1 302
+
+[Header Rewrite]
+^https?://api\.yichengwlkj\.com/m-station/drama/ header replace ct web
+^https?://api\.yichengwlkj\.com/m-station/drama/ header replace clientType web
+^https?://api\.yichengwlkj\.com/m-station/drama/ header replace cv 1.10.43
+^https?://api\.yichengwlkj\.com/m-station/drama/ header replace clientVersion 1.10.43
+
+[Script]
+http-response ^https?://api\.yichengwlkj\.com/m-station/drama/(play|page) script-path=https://raw.githubusercontent.com/975286094/rea/main/rrvideo_web/rrvideo_response.js, requires-body=true, tag=rrvideo_web_4k, timeout=20
