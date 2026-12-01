@@ -24,9 +24,12 @@ const crypto = require('crypto');
 
 const IV = 'b1da7878016e4e2b';
 // ↓↓↓ 改成你装的播放器 ↓↓↓
-const PLAYER_SCHEME = 'vlc://';
-// 例如 nPlayer: 用函数式前缀（把 https:// 替换为 nplayer-https://）
-const PLAYER_MODE = 'prefix'; // 'prefix' | 'prepend' | 'none'
+const PLAYER_SCHEME = '';
+// 模式：
+//   'system'  -> 通知点开直接用 m3u8 原链接，iOS 弹出「选择打开方式」（最通用，推荐）
+//   'prefix'  -> 把 https:// 替换成 scheme，如 nPlayer 用 'nplayer-https://'
+//   'prepend' -> scheme 拼在编码后的完整 URL 前，如 Infuse 用 'infuse://x-callback-url/play?url='
+const PLAYER_MODE = 'system';
 
 function buildPlayerUrl(m3u8) {
   if (PLAYER_MODE === 'none' || !PLAYER_SCHEME) return m3u8;
