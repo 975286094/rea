@@ -49,8 +49,27 @@
     policy: { action: "get_policy_state" },
     custom: { action: "get_customized_policy" },
     traffic: { action: "get_traffic_statistics" },
-    dns_placeholder: { action: "dns_get_placeholder_ip" }
+    dns: { action: "dns_get_placeholder_ip" }
   };
+  // 写操作：?action=setmode&mode=all_proxy|all_direct|filter
+  //         ?action=setpolicy&group=xxx&node=yyy
+  if (action === "setmode" || action === "setpolicy") {
+    var msg = action === "setmode"
+      ? { action: "set_running_mode", content: { running_mode: q.mode } }
+      : { action: "set_policy_state", content: (function () { var o = {}; o[q.group] = q.node; return o; })() };
+    send(msg).then(function (r) { out.data.set = r; })
+      .catch(function (e) { out.errs.set = String(e); })
+      .then(function () { done(); });
+    return;
+  }
+  // 内置策略组候选（get_server_description 仅 event-interaction 可用，这里试一次）
+  if (action === "servers") {
+    send({ action: "get_server_description", content: q.tag || "" })
+      .then(function (r) { out.data.servers = r; })
+      .catch(function (e) { out.errs.servers = String(e); })
+      .then(function () { done(); });
+    return;
+  }
   var want = action === "all" ? Object.keys(map) : (map[action] ? [action] : []);
   var pending = want.length;
   if (pending === 0) {
