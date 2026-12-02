@@ -100,6 +100,12 @@ function walk(node, path, depth) {
 }
 
 try {
+  // 【v2.1 关键修复】只处理真正带会员字段的接口，其它一律秒放行，
+  // 杜绝登录/初始化接口被脚本卡住导致 App 进不去页面。
+  var reqUrl = ($request && $request.url) ? $request.url : '';
+  if (reqUrl.indexOf('/user/info') < 0 && reqUrl.indexOf('/user/me') < 0) {
+    $done({});
+  } else {
   var body = $response.body;
   if (!body) { $done({}); }
   else {
@@ -123,6 +129,7 @@ try {
     } else {
       $done({});
     }
+  }
   }
 } catch (e) {
   console.log('[MEEFF VIP] error: ' + e);
