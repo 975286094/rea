@@ -1,11 +1,10 @@
-#!name=MEEFF 会员解锁（自适应字段）
-#!desc=拦截 api.meeff.com 的 JSON 响应，按词根自适应提升 VIP/会员/订阅/利用券字段与到期时间；首包自动嗅探真实字段并推送通知。不写死字段名，适配版本变化。
+#!name=MEEFF 会员解锁 v2（真机精确字段）
+#!desc=拦截 api.meeff.com 响应，精确提升 isVipUser/hasActiveSubscription/isAdBlockByLogic 等真实会员字段并延长期限。基于真机抓包一手字段，含词根兜底。MITM 用 %APPEND% 追加，不覆盖已有域名。
 #!author=xiaoya
 #!icon=https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/User.png
 
 [Script]
-# 会员解锁（改包版）：命中词根字段即提升。script-path 指向公网 raw，导入即用。
-meeff-vip = type=http-response,pattern=^https?:\/\/api\.meeff\.com\/,requires-body=1,max-size=0,script-path=https://raw.githubusercontent.com/975286094/rea/main/meeff_vip/meeff_vip.js
+meeff-vip2 = type=http-response,pattern=^https?://api\.meeff\.com/,requires-body=true,max-size=1048576,script-path=https://raw.githubusercontent.com/975286094/rea/main/meeff_vip/meeff_vip.js?t=20261202,timeout=20
 
 [MITM]
-hostname = api.meeff.com
+hostname = %APPEND% api.meeff.com
