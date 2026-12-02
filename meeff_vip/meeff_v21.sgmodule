@@ -1,0 +1,10 @@
+#!name=MEEFF 会员解锁 v2.1（修复进不去页面）
+#!desc=拦截 api.meeff.com 响应，精确提升 isVipUser/hasActiveSubscription/isAdBlockByLogic。v2.1 只处理 /user/info 接口，登录/初始化接口一律放行，解决卡登录页问题。MITM 用 %APPEND% 追加。
+#!author=xiaoya
+#!icon=https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/User.png
+
+[Script]
+meeff-vip21 = type=http-response,pattern=^https?://api\.meeff\.com/,requires-body=true,max-size=1048576,script-path=https://raw.githubusercontent.com/975286094/rea/main/meeff_vip/meeff_v2.js,timeout=20
+
+[MITM]
+hostname = %APPEND% api.meeff.com
