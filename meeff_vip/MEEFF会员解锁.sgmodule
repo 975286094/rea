@@ -1,0 +1,11 @@
+#!name=MEEFF 会员解锁（自适应字段）
+#!desc=拦截 api.meeff.com 的 JSON 响应，按词根自适应提升 VIP/会员/订阅/利用券字段与到期时间；首包自动嗅探真实字段并推送通知。不写死字段名，适配版本变化。
+#!author=xiaoya
+#!icon=https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/User.png
+
+[Script]
+# 会员解锁（改包版）：命中词根字段即提升。script-path 指向公网 raw，导入即用。
+meeff-vip = type=http-response,pattern=^https?:\/\/api\.meeff\.com\/,requires-body=1,max-size=0,script-path=https://raw.githubusercontent.com/975286094/rea/main/meeff_vip/meeff_vip.js
+
+[MITM]
+hostname = api.meeff.com
