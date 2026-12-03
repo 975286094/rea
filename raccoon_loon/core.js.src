@@ -236,10 +236,15 @@
   // 从路径 /v1/a/<name>/... 解析出账号名
   function pickAccountFromPath(url) {
     var m = /\/v1\/a\/([^\/?]+)/.exec(url);
-    return m ? decodeURIComponent(m[1]) : null;
+    if (m) return decodeURIComponent(m[1]);
+    // 兼容 Minis 现有 provider 路径：/v1/raccoon → 主号(第1个)，/v1/old → 旧号(最后1个)
+    if (/\/v1\/raccoon(\/|\?|$)/.test(url)) return "__FIRST__";
+    if (/\/v1\/old(\/|\?|$)/.test(url)) return "__LAST__";
+    return null;
   }
   function findAccount(cfg, name) {
-    if (!name) return cfg.accounts[0] || null;
+    if (!name || name === "__FIRST__") return cfg.accounts[0] || null;
+    if (name === "__LAST__") return cfg.accounts[cfg.accounts.length - 1] || null;
     for (var i = 0; i < cfg.accounts.length; i++) {
       var a = cfg.accounts[i];
       if (a.name === name || a.phone === name) return a;

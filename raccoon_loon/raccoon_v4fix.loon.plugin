@@ -1,0 +1,29 @@
+#!name= 小浣熊 多账号反代
+#!desc= 小浣熊(xiaohuanxiong.com) OpenAI 兼容反代 + 多账号自动签到。兼容 Minis 现有 /v1/raccoon(主号)、/v1/old(旧号)、/v1/a/<账号名>/(精确选号)、/v1/(默认号)。必须开启 MITM 并安装/信任证书，导入后填 accounts。
+#!author= Minis
+#!homepage= https://github.com/LinkPass888/Surge
+#!date= 2026-12-03 13:45:00
+#!loon_version= 3.5.1(983)
+
+[Argument]
+# 多账号：名字:手机号:密码 或 名字:手机号:JWT，多个用英文逗号分隔
+# 第 1 个 = 主号(/v1/raccoon)，最后 1 个 = 旧号(/v1/old)
+# 例：新号:13008815213:A12345678a,旧号:19964083769:eyJhbGci...
+accounts = input,"",tag=账号列表,desc=格式 名字:手机号:密码,多个用英文逗号分隔（第一个=主号,最后=旧号）
+nation = input,"86",tag=国家码,desc=默认 86
+
+[Script]
+# 反代：兼容 /v1/、/v1/a/<名>/、/v1/raccoon/、/v1/old/ 四种前缀
+request if ${url} ~= /^https?:\/\/xiaohuanxiong\.com\/v1\/(a\/[^\/]+\/|raccoon\/|old\/)?(chat\/completions|models|checkin|probe|accounts)/ then script("https://raw.githubusercontent.com/975286094/rea/main/raccoon_loon/raccoon_v4fix.loon.js", {${accounts}, ${nation}}) with tag="小浣熊反代", requires_body=true, timeout=20
+# 每日签到（全账号）
+cron "5 1 * * *" then script("https://raw.githubusercontent.com/975286094/rea/main/raccoon_loon/raccoon_v4fix.loon.js", {${accounts}, ${nation}}) with tag="小浣熊签到", timeout=120
+
+[Rewrite]
+# 模型别名归一化：Loon 脚本不能改 body，别名靠这里原生替换；Guard 同样兼容四种前缀
+request if ${url} ~= /^https?:\/\/xiaohuanxiong\.com\/v1\/(a\/[^\/]+\/|raccoon\/|old\/)?chat\/completions/ then request.body.replace(/"model"\s*:\s*"glm-5\.3"/, "\"model\":\"sn-glm-5-3-flash\"")
+request if ${url} ~= /^https?:\/\/xiaohuanxiong\.com\/v1\/(a\/[^\/]+\/|raccoon\/|old\/)?chat\/completions/ then request.body.replace(/"model"\s*:\s*"GLM-5\.3"/, "\"model\":\"sn-glm-5-3-flash\"")
+request if ${url} ~= /^https?:\/\/xiaohuanxiong\.com\/v1\/(a\/[^\/]+\/|raccoon\/|old\/)?chat\/completions/ then request.body.replace(/"model"\s*:\s*"raccoon"/, "\"model\":\"raccoon-chat-ml-5-5\"")
+
+[MitM]
+# 关键：不加这条，HTTPS 不解密，脚本永不触发，请求直落官网 404
+hostname = xiaohuanxiong.com

@@ -252,10 +252,15 @@
   // 从路径 /v1/a/<name>/... 解析出账号名
   function pickAccountFromPath(url) {
     var m = /\/v1\/a\/([^\/?]+)/.exec(url);
-    return m ? decodeURIComponent(m[1]) : null;
+    if (m) return decodeURIComponent(m[1]);
+    // 兼容 Minis 现有 provider 路径：/v1/raccoon → 主号(第1个)，/v1/old → 旧号(最后1个)
+    if (/\/v1\/raccoon(\/|\?|$)/.test(url)) return "__FIRST__";
+    if (/\/v1\/old(\/|\?|$)/.test(url)) return "__LAST__";
+    return null;
   }
   function findAccount(cfg, name) {
-    if (!name) return cfg.accounts[0] || null;
+    if (!name || name === "__FIRST__") return cfg.accounts[0] || null;
+    if (name === "__LAST__") return cfg.accounts[cfg.accounts.length - 1] || null;
     for (var i = 0; i < cfg.accounts.length; i++) {
       var a = cfg.accounts[i];
       if (a.name === name || a.phone === name) return a;
@@ -516,8 +521,10 @@
       return core.errResp(404, "账号未找到: " + (acctName || "(默认)") + "，请检查插件 accounts 配置");
     }
 
-    // 把 /v1/a/<acct>/ 和 /v1/ 前缀去掉，取真实端点
-    var endpoint = path.replace(/^\/v1\/a\/[^\/]+/, "").replace(/^\/v1/, "");
+    // 从完整 URL 提取纯路径，再剥掉 /v1/a/<名>、/v1/raccoon、/v1/old、/v1 前缀，取真实端点
+    // 注意：$request.url 是完整 URL，必须先去 scheme+host，否则 ^/v1 锚定不到
+    var endpoint = path.replace(/^https?:\/\/[^/]+/, "");
+    endpoint = endpoint.replace(/^\/v1\/a\/[^\/]+/, "").replace(/^\/v1\/(raccoon|old)/, "").replace(/^\/v1/, "");
 
     if (/\/chat\/completions\/?$/.test(endpoint)) {
       return proxyChat(cfg, acct, endpoint);

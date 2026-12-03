@@ -139,8 +139,9 @@
       return core.errResp(404, "账号未找到: " + (acctName || "(默认)") + "，请检查插件 accounts 配置");
     }
 
-    // 把 /v1/a/<acct>/ 和 /v1/ 前缀去掉，取真实端点
-    var endpoint = path.replace(/^\/v1\/a\/[^\/]+/, "").replace(/^\/v1/, "");
+    // 从完整 URL 提取纯路径，再剥掉 /v1/a/<名>、/v1/raccoon、/v1/old、/v1 前缀
+    var endpoint = path.replace(/^https?:\/\/[^/]+/, "");
+    endpoint = endpoint.replace(/^\/v1\/a\/[^\/]+/, "").replace(/^\/v1\/(raccoon|old)/, "").replace(/^\/v1/, "");
 
     if (/\/chat\/completions\/?$/.test(endpoint)) {
       return proxyChat(cfg, acct, endpoint);
