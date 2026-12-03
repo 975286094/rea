@@ -14,14 +14,14 @@ nation = input,"86",tag=国家码,desc=默认 86
 [Script]
 # 拆成 4 条独立规则：每条只用一个端点正则，避免可选组被 Loon 解析器截断
 # 端点用 [\/] 代替裸斜杠，规避 Loon 把 / 当作正则分隔符
-request if ${url} ~= /xiaohuanxiong\.com[\/]v1[\/](raccoon[\/]|old[\/]|a[\/][^\/?]+[\/])?chat[\/]completions/ then script("https://raw.githubusercontent.com/975286094/rea/main/raccoon_loon/raccoon_v5.loon.js?v=20261203c", {${accounts}, ${nation}}) with tag="小浣熊对话", requires_body=true, timeout=20
-request if ${url} ~= /xiaohuanxiong\.com[\/]v1[\/].*models/ then script("https://raw.githubusercontent.com/975286094/rea/main/raccoon_loon/raccoon_v5.loon.js?v=20261203c", {${accounts}, ${nation}}) with tag="小浣熊模型", requires_body=true, timeout=20
-request if ${url} ~= /xiaohuanxiong\.com[\/]v1[\/].*probe/ then script("https://raw.githubusercontent.com/975286094/rea/main/raccoon_loon/raccoon_v5.loon.js?v=20261203c", {${accounts}, ${nation}}) with tag="小浣熊诊断", requires_body=true, timeout=20
-request if ${url} ~= /xiaohuanxiong\.com[\/]v1[\/].*accounts/ then script("https://raw.githubusercontent.com/975286094/rea/main/raccoon_loon/raccoon_v5.loon.js?v=20261203c", {${accounts}, ${nation}}) with tag="小浣熊账号", requires_body=true, timeout=20
-request if ${url} ~= /xiaohuanxiong\.com[\/]v1[\/].*checkin/ then script("https://raw.githubusercontent.com/975286094/rea/main/raccoon_loon/raccoon_v5.loon.js?v=20261203c", {${accounts}, ${nation}}) with tag="小浣熊签到手动", requires_body=true, timeout=20
+request if ${url} ~= /xiaohuanxiong\.com[\/]v1[\/].*chat/ then script("https://raw.githubusercontent.com/975286094/rea/main/raccoon_loon/raccoon_v5.loon.js?v=20261203d", {${accounts}, ${nation}}) with tag="小浣熊对话", requires_body=true, timeout=20
+request if ${url} ~= /xiaohuanxiong\.com[\/]v1[\/].*models/ then script("https://raw.githubusercontent.com/975286094/rea/main/raccoon_loon/raccoon_v5.loon.js?v=20261203d", {${accounts}, ${nation}}) with tag="小浣熊模型", requires_body=true, timeout=20
+request if ${url} ~= /xiaohuanxiong\.com[\/]v1[\/].*probe/ then script("https://raw.githubusercontent.com/975286094/rea/main/raccoon_loon/raccoon_v5.loon.js?v=20261203d", {${accounts}, ${nation}}) with tag="小浣熊诊断", requires_body=true, timeout=20
+request if ${url} ~= /xiaohuanxiong\.com[\/]v1[\/].*accounts/ then script("https://raw.githubusercontent.com/975286094/rea/main/raccoon_loon/raccoon_v5.loon.js?v=20261203d", {${accounts}, ${nation}}) with tag="小浣熊账号", requires_body=true, timeout=20
+request if ${url} ~= /xiaohuanxiong\.com[\/]v1[\/].*checkin/ then script("https://raw.githubusercontent.com/975286094/rea/main/raccoon_loon/raccoon_v5.loon.js?v=20261203d", {${accounts}, ${nation}}) with tag="小浣熊签到手动", requires_body=true, timeout=20
 
 # 每日签到（全账号）
-cron "5 1 * * *" then script("https://raw.githubusercontent.com/975286094/rea/main/raccoon_loon/raccoon_v5.loon.js?v=20261203c", {${accounts}, ${nation}}) with tag="小浣熊签到", timeout=120
+cron "5 1 * * *" then script("https://raw.githubusercontent.com/975286094/rea/main/raccoon_loon/raccoon_v5.loon.js?v=20261203d", {${accounts}, ${nation}}) with tag="小浣熊签到", timeout=120
 
 [Rewrite]
 # 模型别名归一化（Loon 脚本不能改 body）
