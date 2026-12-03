@@ -1,28 +1,38 @@
-#!name = 人人视频/抢先剧场 VIP解锁（token注入+字段伪造）
-#!desc = 服务端token鉴权：需先用自己的账号抓到有效token(rrtv-xxx,18-23h有效)填入参数，脚本注入到播放请求头拿完整m3u8；另含前端vipMedal/vipInfo字段伪造放开UI限制。需信任MITM证书。
+#!name = 人人视频/抢先剧场 VIP解锁（抓token+注入+字段伪造）
+#!desc = 服务端token鉴权。用法：①先启用【抓包】规则，打开App播任意一集，抓到你账号的签名token；②再启用【注入】规则，复用该签名拿完整片源。【字段伪造】放开会员UI/画质按钮。需信任MITM证书。
 #!author = 小雅
 #!date = 2026-12-03
 #!tag = 影视,VIP,人人视频
 
-# ===== 安装说明 =====
-# 1. Loon 3.5.1/983+ 新版语法；需开启 MITM 并信任证书。
-# 2. 打开 App 播放任意一集，先启用【嗅探】脚本，从通知/持久化存储 rrvip_sniff_log 拿到你自己账号发出的 token 头值（rrtv-xxx）。
-# 3. 把 token 填到本插件的 input 参数（导入弹窗里的"token"）。token 时效 18-23 小时，过期需重新抓。
-# 4. 再打开 VIP 剧集即可拿到完整片源。
-# 5. 【字段伪造】脚本让 App 显示会员/放开前端画质按钮，配合 token 注入才有实际片源。
+# ============ 重要说明 ============
+# 这个 App 的 VIP 是服务端 token 鉴权：播放地址 m3u8 需要请求头带有效 token。
+# 全网公开的共享 token 已过期（2026-03-28），必须用你自己账号的 token。
+# token 不是手填的——用【抓包】规则从 App 自己的播放请求里自动抓（含签名），
+# 【注入】规则原样复用，服务端一定认。
+#
+# 使用步骤：
+# 1. 导入插件，开 MITM + 信任证书，token 参数留空即可。
+# 2. 把下面【抓包】那条规则的行首 "# " 去掉启用；打开 App 播任意一集。
+#    看到通知"已抓到播放签名"即成功。抓完可以把抓包规则重新注释掉。
+# 3. 保持【注入】和【字段伪造】规则启用，打开 VIP 剧集即可。
+# 4. token 时效 18-23 小时，过期后重复第 2 步重新抓。
+# ==================================
 
 [Argument]
-token = input,"",tag=有效token,desc=从嗅探/抓包拿到的rrtv-开头token(18-23h有效)
-deviceId = input,"",tag=umid,desc=可选,对应的UUID,留空用原请求值
+token = input,"",tag=备用token,desc=一般留空(自动抓);简易模式才手填rrtv-xxx
+use_capture = input,"1",tag=复用捕获,desc=1=复用抓到的签名(推荐),0=简易覆盖
 
 [Script]
-# 1) token 注入：request 脚本改播放请求头（Loon request 只能改 url/headers，不动 body）
-request if ${url} ~= /\/m-station\/drama\/play/ then script("https://raw.githubusercontent.com/975286094/rea/main/rrvideo_app/rrvip_token_inject.js", {${token}, ${deviceId}}) with tag="rrvip_token", timeout=20
+# 【抓包】默认关闭——需要抓 token 时取消注释。抓到后发通知并存 rrvip_play_capture。
+# request if ${url} ~= /\/m-station\/drama\/play/ then script("https://raw.githubusercontent.com/975286094/rea/main/rrvideo_app/rrvip_capture.js") with tag="rrvip_capture", timeout=20
 
-# 2) 前端会员字段伪造：response 脚本改 user/profile 与 drama 响应
+# 【注入】复用抓到的完整签名头（免重算 HMAC），或简易覆盖 token
+request if ${url} ~= /\/m-station\/drama\/play/ then script("https://raw.githubusercontent.com/975286094/rea/main/rrvideo_app/rrvip_token_inject.js", {${token}, ${use_capture}}) with tag="rrvip_token", timeout=20
+
+# 【字段伪造】前端会员 UI / 画质按钮 / 播放权限
 response if ${url} ~= /(\/user\/(personal|profile)|\/user\/profile|\/medals\/vip|\/m-station\/user\/profile|\/m-station\/drama\/(page|play))/ then script("https://raw.githubusercontent.com/975286094/rea/main/rrvideo_app/rrvip_vip.js") with requires_body=true, tag="rrvip_vip", timeout=20
 
-# 3) 嗅探器：只读，抓真实字段和 token（默认关闭，需要抓字段时把行首 # 去掉）
+# 【嗅探】只读，抓所有会员/播放字段（调试用，默认关闭）
 # response if ${url} ~= /\/m-station\/(user\/profile|drama\/(page|play))/ then script("https://raw.githubusercontent.com/975286094/rea/main/rrvideo_app/rrvip_sniff.js") with requires_body=true, tag="rrvip_sniff", timeout=20
 
 [MitM]
