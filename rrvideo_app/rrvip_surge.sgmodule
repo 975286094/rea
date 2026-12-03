@@ -1,0 +1,36 @@
+#!name = 人人视频/抢先剧场 VIP解锁（抓token+注入+字段伪造）
+#!desc = App用playground.syycwlkj.com域名，非yichengwlkj/rrmj。服务端token鉴权。用法：①先启用【抓包】规则，打开App播任意一集，抓到你账号的签名token；②再启用【注入】规则复用该签名拿完整片源。【字段伪造】放开会员UI/画质按钮。需信任MITM证书。
+#!author = 小雅
+#!date = 2026-12-03
+#!tag = 影视,VIP,人人视频
+
+# ============ 重要说明 ============
+# 这个 App 的 VIP 是服务端 token 鉴权：播放地址需要请求头带有效 token。
+# App 的 API 域名是 playground.syycwlkj.com（不是网页版的 api.yichengwlkj.com）。
+# CDN 域名是 ws-302-cdn-play.syycwlkj.com。
+#
+# 使用步骤：
+# 1. 导入模块，开 MITM + 信任证书。
+# 2. 把下面【抓包】那条规则的行首 "# " 去掉启用；打开 App 播任意一集。
+#    看到通知"已抓到播放签名"即成功。抓完可以把抓包规则重新注释掉。
+# 3. 保持【注入】和【字段伪造】规则启用，打开 VIP 剧集即可。
+# 4. token 时效 18-23 小时，过期后重复第 2 步重新抓。
+#
+# ⚠️ 如果 App 对 playground.syycwlkj.com 做了 SSL Pinning，
+#    MITM 解密会被拒绝，脚本不会触发，App 可能断网。
+#    解决：在 MITM hostname 里去掉 playground.syycwlkj.com，
+#    改用直接抓 HTTP CDN 流量（ws-302-cdn-play.syycwlkj.com）的方式。
+# ==================================
+
+[Script]
+# 【抓包】默认关闭——需要抓 token 时取消注释。抓到后发通知并存 rrvip_play_capture。
+# http-request ^https?://(api\.(yichengwlkj\.com|rrmj\.plus|duoduoshipin\.vip)|playground\.syycwlkj\.com)/m-station/drama/play script-path=https://raw.githubusercontent.com/975286094/rea/main/rrvideo_app/rrvip_capture.js?v=surge,requires-body=false,timeout=20,tag=rrvip-capture
+
+# 【注入】复用抓到的完整签名头（免重算 HMAC），或简易覆盖 token
+http-request ^https?://(api\.(yichengwlkj\.com|rrmj\.plus|duoduoshipin\.vip)|playground\.syycwlkj\.com)/m-station/drama/play script-path=https://raw.githubusercontent.com/975286094/rea/main/rrvideo_app/rrvip_token_inject.js?v=surge,requires-body=false,timeout=20,argument=use_capture=1,tag=rrvip-inject
+
+# 【字段伪造】前端会员 UI / 画质按钮 / 播放权限
+http-response ^https?://(api\.(yichengwlkj\.com|rrmj\.plus|duoduoshipin\.vip)|playground\.syycwlkj\.com)/m-station/(user/profile|drama/(page|play)) script-path=https://raw.githubusercontent.com/975286094/rea/main/rrvideo_app/rrvip_vip.js?v=surge,requires-body=true,max-size=1048576,timeout=20,tag=rrvip-vip
+
+[MITM]
+hostname = %APPEND% api.yichengwlkj.com, api.rrmj.plus, api.duoduoshipin.vip, *.syycwlkj.com, playground.syycwlkj.com, ws-302-cdn-play.syycwlkj.com, *.ourdvsssvip.com
