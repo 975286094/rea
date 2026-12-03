@@ -43,9 +43,26 @@ cd /var/minis/shared/rrvideo
 python3 probe2.py   # 改 DEVICE/TOKEN 后调用 req()
 ```
 
-### 2. `rrvip_sniff.js` — Loon 嗅探脚本（只读）
-导入后打开 App，脚本会把所有 VIP/播放字段写入 Loon 持久化存储 `rrvip_sniff_log`，并发通知。
-**重点看**：App 真实发出的 `/m-station/drama/play` 请求头里的 `token` 值 —— 那是你自己账号的有效 token。
+## Token 从哪来？（关键）
+
+**不用手填、也不用找共享 token** —— 全网唯一共享源 `t.me/Jsforbaby/219` 的 token 是 2026-03-28 的，实测已过期（带它请求 `/user/profile` 返回"账号未登录"）。
+
+正确做法：用**你自己 App 账号**的 token，通过抓包规则自动拿：
+
+1. 启用插件里的【抓包】规则（`rrvip_capture.js`，默认注释，取消注释即可）。
+2. 打开 App 播放**任意一集**（哪怕免费集也行，只要 App 带了 token 头发请求），看到通知"已抓到播放签名"就成功。
+3. 抓包脚本会把 App 现算的完整签名头（`token` + `x-ca-sign` + `t` + `umid` + ...）存进 `rrvip_play_capture`。
+4. 【注入】规则原样复用这套签名头——**不用重算 HMAC-SHA256，服务端一定认**（因为签名和 token 来自同一个真实请求）。
+5. token 时效 18-23 小时，过期后重复第 2 步重抓。
+
+> 为什么不用手填 token 只改 token 头？因为 `x-ca-sign` 是对 `aliId/ct/cv/t/path?query` 的 HMAC 签名，换 token 就得换 umid 并重算签名，否则服务端校验失败。抓包复用整套头最稳。
+
+### 工具清单
+- `rrvip_capture.js` — **抓包器**：抓 App 播放请求的完整签名头（核心）
+- `rrvip_token_inject.js` — **注入器**：复用捕获签名头 / 简易覆盖 token
+- `rrvip_sniff.js` — 只读嗅探：抓所有会员/播放字段（调试）
+- `rrvip_vip.js` — 前端会员字段伪造（UI/画质按钮）
+- `probe2.py` / `probe3.py` — 正确签名探测（Python）
 
 ### 3. `rrvip_vip.js` — 前端会员字段伪造（Loon 改包）
 注入 `vipMedal`/`vipInfo`（新）和 `medalList`/`privilegeList`（老 rr.tv）字段，放开前端限制。
