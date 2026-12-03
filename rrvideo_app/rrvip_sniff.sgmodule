@@ -1,0 +1,12 @@
+#!name = 人人视频/抢先剧场 App 嗅探模块
+#!desc = App用playground.syycwlkj.com/homework/*路径。此模块只嗅探不改包，抓真实字段/token/播放地址结构。装好后在App里播一集，看通知。
+#!author = 小雅
+#!date = 2026-12-03
+#!tag = 影视,调试,人人视频
+
+[Script]
+# 嗅探所有 /homework/ 接口的请求头和响应体
+http-response ^https?://playground\.syycwlkj\.com/homework/ script-path=https://raw.githubusercontent.com/975286094/rea/main/rrvideo_app/rrvip_sniff_surge.js?v=2,requires-body=true,max-size=1048576,timeout=20,tag=rrvip-sniff
+
+[MITM]
+hostname = %APPEND% playground.syycwlkj.com, *.syycwlkj.com
