@@ -11,12 +11,13 @@
 # 4. 再打开 VIP 剧集即可拿到完整片源。
 # 5. 【字段伪造】脚本让 App 显示会员/放开前端画质按钮，配合 token 注入才有实际片源。
 
-#!input = token:输入有效token(rrtv-开头)
-#!input = deviceId:输入umid(UUID,可选,留空用原值)
+[Argument]
+token = input,"",tag=有效token,desc=从嗅探/抓包拿到的rrtv-开头token(18-23h有效)
+deviceId = input,"",tag=umid,desc=可选,对应的UUID,留空用原请求值
 
 [Script]
 # 1) token 注入：request 脚本改播放请求头（Loon request 只能改 url/headers，不动 body）
-request if ${url} ~= /\/m-station\/drama\/play/ then script("https://raw.githubusercontent.com/975286094/rea/main/rrvideo_app/rrvip_token_inject.js", {token="${token}", deviceId="${deviceId}"}) with tag="rrvip_token", timeout=20
+request if ${url} ~= /\/m-station\/drama\/play/ then script("https://raw.githubusercontent.com/975286094/rea/main/rrvideo_app/rrvip_token_inject.js", {${token}, ${deviceId}}) with tag="rrvip_token", timeout=20
 
 # 2) 前端会员字段伪造：response 脚本改 user/profile 与 drama 响应
 response if ${url} ~= /(\/user\/(personal|profile)|\/user\/profile|\/medals\/vip|\/m-station\/user\/profile|\/m-station\/drama\/(page|play))/ then script("https://raw.githubusercontent.com/975286094/rea/main/rrvideo_app/rrvip_vip.js") with requires_body=true, tag="rrvip_vip", timeout=20

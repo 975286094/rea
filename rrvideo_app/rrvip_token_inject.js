@@ -9,13 +9,27 @@
   // 只处理播放接口
   if (!/\/m-station\/drama\/play/.test(url)) { $done({}); return; }
 
+  // $argument 可能是对象 {token, deviceId} 或字符串 "token=xxx&deviceId=yyy"
   var arg = $argument || "";
   var token = "", device = "";
-  var m1 = /token=(rrtv-[0-9a-fA-F]+)/.exec(arg);
-  var m2 = /deviceId=([0-9A-Fa-f-]{32,36})/.exec(arg);
-  if (m1) token = m1[1];
-  if (m2) device = m2[1];
-  if (!token) { $done({}); return; }
+  if (typeof arg === "object") {
+    token = arg.token || "";
+    device = arg.deviceId || "";
+  } else {
+    // 先试 JSON 字符串 {"token":"...","deviceId":"..."}
+    try {
+      var jo = JSON.parse(arg);
+      if (jo && typeof jo === "object") { token = jo.token || ""; device = jo.deviceId || ""; }
+    } catch (e) {}
+    // 再试 key=value& 字符串
+    if (!token) {
+      var m1 = /token["'=:\s]+(rrtv-[0-9a-fA-F]+)/.exec(arg);
+      var m2 = /deviceId["'=:\s]+([0-9A-Fa-f-]{32,36})/.exec(arg);
+      if (m1) token = m1[1];
+      if (m2) device = m2[1];
+    }
+  }
+  if (!token || /^(REPLACE_ME|none)$/i.test(token)) { $done({}); return; }
 
   var headers = Object.assign({}, $request.headers || {});
   headers["token"] = token;
