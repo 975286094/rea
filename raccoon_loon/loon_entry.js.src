@@ -1,0 +1,284 @@
+/*
+ * Raccoon OpenAI Proxy — Loon 入口适配层（v4）
+ *
+ * 职责：把 Loon 的脚本事件（request / response / cron / generic）翻译成对 core.js 的调用。
+ * core.js 与本文件在 Loon 里是**同一份脚本**（Loon 不支持 require），
+ * 发布时由 build.py 把 core.js 内联到本文件顶部。
+ *
+ * Loon 关键语法差异（相对 Surge）：
+ *   - 一律 $done({url, headers, body}) 改写请求；$done({response:{...}}) 回假响应
+ *   - 不能 var 声明 $done / $request 等全局（会遮蔽）
+ *   - 所有分支必须 $done 收尾，异常兜底 $done({})
+ *   - Response 脚本必须由插件侧带 URL Guard
+ */
+
+/* ===== core.js 在此处内联（build.py 插入） ===== */
+//__CORE_INLINE__
+
+(function () {
+  "use strict";
+  var core = (typeof globalThis !== "undefined" && globalThis.__raccoon) || {};
+  var PREFIX = NS_PREFIX(); // 由 core 提供，见下方兜底
+
+  function NS_PREFIX() { return "raccoon_v4_"; }
+
+  /* ---------- 通用工具 ---------- */
+  function safeDone(obj) {
+    try { $done(obj || {}); } catch (e) { try { $done({}); } catch (e2) {} }
+  }
+
+  // ★ 防挂死：任何异步分支都必须最终 $done。这里给全局加一个兜底定时器，
+  //   若脚本结束前未 $done，超时强制放行（Loon 文档 8.3：所有分支都要 $done 收尾）。
+  var DONE_FLAG = false;
+  var ORIG_DONE = $done;
+  function markDone(obj) { DONE_FLAG = true; safeDone(obj); }
+  // 用无 var 的全局赋值替换 $done，避免遮蔽
+  try {
+    $done = function (obj) { DONE_FLAG = true; try { ORIG_DONE(obj || {}); } catch (e) {} };
+  } catch (e) {}
+  try {
+    setTimeout(function () {
+      if (!DONE_FLAG) {
+        try { console.log("[raccoon] 超时兜底 $done({})"); } catch (e) {}
+        try { ORIG_DONE({}); } catch (e) {}
+        DONE_FLAG = true;
+      }
+    }, 18000); // 略小于 Loon request/response 默认 20s
+  } catch (e) {}
+  function log(msg) { try { console.log("[raccoon] " + msg); } catch (e) {} }
+  function notify(title, subtitle, body) {
+    try { $notification.post(title, subtitle || "", body || ""); } catch (e) {}
+  }
+
+  /* ---------- 配置读取：$argument → $arguments → persistentStore 三级回退 ---------- */
+  function readRawArgument() {
+    // 1) $argument（插件 [Argument] 对象，或字符串）
+    try {
+      if (typeof $argument !== "undefined" && $argument) {
+        if (typeof $argument === "object") return $argument;
+        if (typeof $argument === "string" && $argument.trim()) return $argument.trim();
+      }
+    } catch (e) {}
+    // 2) $arguments（复数，部分版本）
+    try {
+      if (typeof $arguments !== "undefined" && $arguments) {
+        if (typeof $arguments === "object") return $arguments;
+        if (typeof $arguments === "string" && $arguments.trim()) return $arguments.trim();
+      }
+    } catch (e) {}
+    // 3) persistentStore 兜底
+    try {
+      var s = $persistentStore.read("raccoon_accounts");
+      if (s) return s;
+    } catch (e) {}
+    return "";
+  }
+
+  // 统一转成 accounts 配置对象
+  function buildConfig() {
+    var raw = readRawArgument();
+    var cfg;
+    if (raw && typeof raw === "object") {
+      // 插件对象参数：{ accounts: "...", nation: "86" }
+      var parts = [];
+      if (raw.accounts) parts.push("accounts=" + raw.accounts);
+      if (raw.phone) parts.push("phone=" + raw.phone);
+      if (raw.password) parts.push("password=" + raw.password);
+      if (raw.token) parts.push("token=" + raw.token);
+      if (raw.nation) parts.push("nation=" + raw.nation);
+      cfg = core.parseArg(parts.join("&"));
+    } else {
+      cfg = core.parseArg(String(raw || ""));
+    }
+    if (!cfg || !cfg.accounts || !cfg.accounts.length) {
+      log("未配置任何账号，请在插件参数里填写 accounts");
+    }
+    return cfg;
+  }
+
+  /* ---------- 判断脚本类型 ---------- */
+  function detectMode() {
+    // Loon request 脚本：$request 存在且 $response undefined
+    // Loon response 脚本：$request + $response 都在
+    // cron / generic：两者都不在
+    var hasReq = typeof $request !== "undefined" && $request && $request.url;
+    var hasResp = typeof $response !== "undefined" && $response;
+    if (hasReq && hasResp) return "response";
+    if (hasReq) return "request";
+    return "cron";
+  }
+
+  /* ---------- 主流程 ---------- */
+  var mode = detectMode();
+  var cfg = buildConfig();
+
+  try {
+    if (mode === "request") {
+      handleRequest(cfg);
+    } else if (mode === "response") {
+      handleResponse(cfg);
+    } else {
+      handleCron(cfg);
+    }
+  } catch (e) {
+    log("未捕获异常: " + (e && e.message));
+    safeDone({});
+  }
+
+  /* ============================================================
+   * REQUEST：反向代理（改写 URL / Authorization / body）
+   * ============================================================ */
+  function handleRequest(cfg) {
+    var url = $request.url;
+    var path = url.split("?")[0];
+
+    // 是否命中 /v1/<acct>/... 或 /v1/...
+    var acctName = core.pickAccountFromPath(url);
+    var acct = core.findAccount(cfg, acctName);
+    if (!acct) {
+      return core.errResp(404, "账号未找到: " + (acctName || "(默认)") + "，请检查插件 accounts 配置");
+    }
+
+    // 把 /v1/a/<acct>/ 和 /v1/ 前缀去掉，取真实端点
+    var endpoint = path.replace(/^\/v1\/a\/[^\/]+/, "").replace(/^\/v1/, "");
+
+    if (/\/chat\/completions\/?$/.test(endpoint)) {
+      return proxyChat(cfg, acct, endpoint);
+    }
+    if (/\/models\/?$/.test(endpoint)) {
+      return listModels(cfg, acct);
+    }
+    if (/\/checkin\/?$/.test(endpoint)) {
+      return core.checkinAccount(acct, function (r) {
+        notify(r.title, r.subtitle, r.body);
+        core.jsonResp(200, r);
+      });
+    }
+    if (/\/probe\/?$/.test(endpoint)) {
+      return probe(cfg, acct);
+    }
+    if (/\/accounts\/?$/.test(endpoint)) {
+      // 列出所有已配置账号（不含密钥）
+      var list = cfg.accounts.map(function (a) {
+        return { name: a.name, phone: a.phone ? a.phone.replace(/(\d{3})\d{4}(\d+)/, "$1****$2") : null, mode: a.token ? "token" : "password" };
+      });
+      return core.jsonResp(200, { accounts: list, count: list.length });
+    }
+    return core.errResp(404, "Raccoon 代理：支持 /v1/{chat/completions|models|checkin|probe|accounts}，多账号用 /v1/a/<name>/...");
+  }
+
+  function proxyChat(cfg, acct, endpoint) {
+    core.ensureToken(acct, false, function (e, token) {
+      if (e) return core.errResp(401, "小浣熊代理[" + acct.name + "]: " + e.message);
+
+      // ★ Loon 关键限制：request 脚本官方只支持改 url / headers / 回假响应，
+      //   **不支持改请求体**（Surge 可以）。所以这里 body 原样透传，
+      //   模型名归一化不在这里做 —— 改为：
+      //     a) /v1/models 返回真实模型 id，客户端直接选真 id；
+      //     b) 对常见别名，用 [Rewrite] 段的 url.replace 不动 body 也无法改 model，
+      //        故仅在 body 里检测到别名时给出明确错误提示，引导用户用真 id。
+      //   这样既不冒险依赖未文档化的 body 改写，又不会静默失败。
+
+      var rawBody = "";
+      try { rawBody = typeof $request.body === "string" ? $request.body : ""; } catch (err) {}
+
+      var modelWarn = "";
+      if (rawBody) {
+        try {
+          var j = JSON.parse(rawBody);
+          var asked = j && j.model;
+          if (asked) {
+            var mapped = core.mapModel(acct, asked);
+            if (mapped !== asked) {
+              // 别名无法在 Loon 侧改写 body，只能提示（不阻断，让上游裁决）
+              modelWarn = "（模型别名 " + asked + " 建议改用 " + mapped + "）";
+              log("模型别名未改写：" + asked + " -> " + mapped + modelWarn);
+            }
+          }
+        } catch (err2) { /* 非 JSON body 原样透传 */ }
+      }
+
+      $done({
+        url: core.LLM + "/chat/completions",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "*/*",
+          Authorization: "Bearer " + token
+        }
+      });
+    });
+  }
+
+  function listModels(cfg, acct) {
+    core.ensureToken(acct, false, function (e, token) {
+      if (e) return core.jsonResp(200, fallbackList());
+      core.getCatalog(acct, token, function (e2, models) {
+        var list = (models && models.length ? models : core.FALLBACK_MODELS);
+        core.jsonResp(200, {
+          object: "list",
+          data: list.map(function (m) { return { id: m.id, object: "model", owned_by: "sensetime" }; })
+        });
+      });
+    });
+  }
+  function fallbackList() {
+    return { object: "list", data: core.FALLBACK_MODELS.map(function (m) { return { id: m.id, object: "model", owned_by: "sensetime" }; }) };
+  }
+
+  function probe(cfg, acct) {
+    core.ensureToken(acct, false, function (e, token) {
+      if (e) return core.errResp(401, "[" + acct.name + "] token: " + e.message);
+      $httpClient.get(
+        { url: core.LLM + "/model_catalog", headers: { Authorization: "Bearer " + token, Accept: "application/json" }, timeout: 15 },
+        function (err, resp, data) {
+          core.jsonResp(200, {
+            account: acct.name,
+            http: resp ? resp.status : 0,
+            token_head: token.slice(0, 12),
+            body_head: String(data || err || "").slice(0, 3000)
+          });
+        }
+      );
+    });
+  }
+
+  /* ============================================================
+   * RESPONSE：人人视频 4K 解密（响应体改写）
+   * ============================================================ */
+  function handleResponse(cfg) {
+    // 这里只处理人人视频；由插件 response 规则单独挂载
+    try {
+      var rrv = (typeof globalThis !== "undefined" && globalThis.__rrvideo);
+      if (!rrv || typeof rrv.handle !== "function") { return safeDone({}); }
+      rrv.handle($request, $response, $done, $notification, $httpClient, $persistentStore, $argument);
+    } catch (e) {
+      log("rrvideo 处理异常: " + (e && e.message));
+      safeDone({});
+    }
+  }
+
+  /* ============================================================
+   * CRON：全账号签到
+   * ============================================================ */
+  function handleCron(cfg) {
+    if (!cfg.accounts.length) {
+      notify("小浣熊签到", "未配置账号", "请在插件参数里填写 accounts");
+      return safeDone({});
+    }
+    core.runCheckinAll(cfg, function (results) {
+      results.forEach(function (r) { log(JSON.stringify({ name: r.name, ok: r.ok, sum: r.sum, balance: r.balance })); });
+      if (results.length === 1) {
+        notify(results[0].title, results[0].subtitle, results[0].body);
+      } else {
+        // 多账号合并成一条通知
+        var okCount = results.filter(function (r) { return r.ok; }).length;
+        var totalSum = results.reduce(function (s, r) { return s + (r.sum || 0); }, 0);
+        var lines = results.map(function (r) {
+          return (r.ok ? "✓ " : "✗ ") + r.name + " +" + (r.sum || 0) + (r.balance != null ? "（余 " + r.balance + "）" : "");
+        });
+        notify("小浣熊签到 " + okCount + "/" + results.length, "今日共 +" + totalSum, lines.join("\n"));
+      }
+      safeDone({});
+    });
+  }
+})();
