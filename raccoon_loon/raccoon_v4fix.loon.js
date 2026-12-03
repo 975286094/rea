@@ -13,7 +13,7 @@
  */
 
 /* ===== core.js 在此处内联（build.py 插入） ===== */
-/* ===== core.js 内联开始 ===== */
+/* ===== core.js 内联 ===== */
 /*
  * Raccoon OpenAI Proxy — Loon 多账号版（v4）
  *
@@ -203,7 +203,7 @@
       password: encryptField(a.password)
     });
     $httpClient.post(
-      { url: AUTH + "/login_with_password", headers: { "Content-Type": "application/json" }, body: body, timeout: 20 },
+      { url: AUTH + "/login_with_password", headers: { "Content-Type": "application/json" }, body: body, timeout: 20000 },
       function (err, resp, data) {
         if (err) return cb(new Error("[" + a.name + "] 登录请求失败: " + err), null);
         var j; try { j = JSON.parse(data); } catch (e) { return cb(new Error("[" + a.name + "] 登录响应解析失败"), null); }
@@ -217,7 +217,7 @@
     var t = loadTokens(a);
     if (!t || !t.refresh) return login(a, cb);
     $httpClient.post(
-      { url: AUTH + "/refresh", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refresh_token: t.refresh }), timeout: 20 },
+      { url: AUTH + "/refresh", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refresh_token: t.refresh }), timeout: 20000 },
       function (err, resp, data) {
         if (err) return login(a, cb);
         var j; try { j = JSON.parse(data); } catch (e) { return login(a, cb); }
@@ -287,7 +287,7 @@
     var cached = loadCatalog(a);
     if (cached && cached.models && cached.models.length && Date.now() - cached.at < CAT_TTL) return cb(null, cached.models);
     $httpClient.get(
-      { url: LLM + "/model_catalog", headers: { Authorization: "Bearer " + token, Accept: "application/json" }, timeout: 15 },
+      { url: LLM + "/model_catalog", headers: { Authorization: "Bearer " + token, Accept: "application/json" }, timeout: 15000 },
       function (err, resp, data) {
         var models = [];
         if (!err && resp && resp.status === 200) { try { models = parseCatalog(JSON.parse(data)); } catch (e) { models = []; } }
@@ -324,7 +324,7 @@
   function requestJson(method, path, token, headers, timeout, cb) {
     var h = { Accept: "application/json", Authorization: "Bearer " + token };
     for (var k in headers) h[k] = headers[k];
-    var opt = { url: BASE + path, headers: h, timeout: timeout || 20 };
+    var opt = { url: BASE + path, headers: h, timeout: (timeout || 20) * 1000 };
     var fn = method === "POST" ? $httpClient.post : $httpClient.get;
     fn(opt, function (err, resp, data) {
       if (err) return cb(new Error("网络失败: " + err), null);
@@ -395,7 +395,7 @@
   else if (typeof globalThis !== "undefined") globalThis.__raccoon = api;
 })();
 
-/* ===== core.js 内联结束 ===== */
+/* ===== 内联结束 ===== */
 
 (function () {
   "use strict";
@@ -521,8 +521,7 @@
       return core.errResp(404, "账号未找到: " + (acctName || "(默认)") + "，请检查插件 accounts 配置");
     }
 
-    // 从完整 URL 提取纯路径，再剥掉 /v1/a/<名>、/v1/raccoon、/v1/old、/v1 前缀，取真实端点
-    // 注意：$request.url 是完整 URL，必须先去 scheme+host，否则 ^/v1 锚定不到
+    // 从完整 URL 提取纯路径，再剥掉 /v1/a/<名>、/v1/raccoon、/v1/old、/v1 前缀
     var endpoint = path.replace(/^https?:\/\/[^/]+/, "");
     endpoint = endpoint.replace(/^\/v1\/a\/[^\/]+/, "").replace(/^\/v1\/(raccoon|old)/, "").replace(/^\/v1/, "");
 
@@ -613,7 +612,7 @@
     core.ensureToken(acct, false, function (e, token) {
       if (e) return core.errResp(401, "[" + acct.name + "] token: " + e.message);
       $httpClient.get(
-        { url: core.LLM + "/model_catalog", headers: { Authorization: "Bearer " + token, Accept: "application/json" }, timeout: 15 },
+        { url: core.LLM + "/model_catalog", headers: { Authorization: "Bearer " + token, Accept: "application/json" }, timeout: 15000 },
         function (err, resp, data) {
           core.jsonResp(200, {
             account: acct.name,

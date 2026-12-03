@@ -230,7 +230,7 @@
     core.ensureToken(acct, false, function (e, token) {
       if (e) return core.errResp(401, "[" + acct.name + "] token: " + e.message);
       $httpClient.get(
-        { url: core.LLM + "/model_catalog", headers: { Authorization: "Bearer " + token, Accept: "application/json" }, timeout: 15 },
+        { url: core.LLM + "/model_catalog", headers: { Authorization: "Bearer " + token, Accept: "application/json" }, timeout: 15000 },
         function (err, resp, data) {
           core.jsonResp(200, {
             account: acct.name,
