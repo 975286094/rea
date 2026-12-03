@@ -24,13 +24,17 @@
   var CAT_TTL = 10 * 60 * 1000;
   var TOKEN_SAFE_MS = 120 * 1000;    // 距过期 <2 分钟即刷新
 
+  // 实测可用的真实模型 id（2026-12-03 从 /model_catalog 拉取验证）
+  var DEFAULT_MODEL = "sn-glm-5-3-flash";
   var FALLBACK_MODELS = [
-    { id: "raccoon-8c4485", name: "Raccoon-Work" },
-    { id: "raccoon-chat-ml-5-5", name: "Raccoon Chat (默认)" },
-    { id: "raccoon-19b265", name: "Raccoon-Work-260817-A" },
-    { id: "raccoon-405a1c", name: "Raccoon-Work-260817-B" },
+    { id: "sn-glm-5-3-flash", name: "GLM-5.3 Flash" },
+    { id: "sn-glm-5-3", name: "GLM-5.3" },
+    { id: "sn-deepseek-v4-1-flash-1017", name: "DeepSeek V4.1 Flash" },
+    { id: "sn-qwen4-max", name: "Qwen4 Max" },
+    { id: "sn-kimi-k3-1-pro", name: "Kimi K3.1 Pro" },
+    { id: "sn-sensenova-6-8-flash", name: "SenseNova 6.8 Flash" },
     { id: "sn-sensenova-6-8-flash-lite", name: "SenseNova 6.8 Flash Lite" },
-    { id: "sn-glm-5-3-flash", name: "GLM-5.3 Flash" }
+    { id: "raccoon-090dd3", name: "Raccoon Work" }
   ];
 
   /* ============ AES-128-CFB（登录参数加密，与原脚本一致） ============ */
@@ -176,6 +180,10 @@
   function errResp(status, message, type) {
     jsonResp(status, { error: { message: message, type: type || "raccoon_proxy_error" } });
   }
+  // 直接把已序列化的字符串作为响应体返回（透传上游原始响应）
+  function rawResp(status, bodyStr) {
+    $done({ response: { status: status, headers: { "Content-Type": "application/json; charset=utf-8" }, body: String(bodyStr == null ? "" : bodyStr) } });
+  }
 
   /* ============ 登录 / 刷新 / token 预检 ============ */
   function login(a, cb) {
@@ -282,15 +290,31 @@
     );
   }
   function mapModel(a, m) {
-    var k = (m || "").toLowerCase().replace(/[^a-z0-9.]/g, "");
-    if (!k) return "raccoon-chat-ml-5-5";
-    if (k.indexOf("glm") >= 0) return "sn-glm-5-3-flash";
-    if (k.indexOf("raccoon") >= 0 || k.indexOf("office") >= 0) {
-      var cat = loadCatalog(a);
-      if (cat && cat.models) for (var i = 0; i < cat.models.length; i++) if (cat.models[i].id.toLowerCase() === (m || "").toLowerCase()) return cat.models[i].id;
-      if (k === "officeraccoondefault") return "raccoon-chat-ml-5-5";
+    var raw = String(m || "").trim();
+    if (!raw) return DEFAULT_MODEL;
+    var k = raw.toLowerCase().replace(/[^a-z0-9.]/g, "");
+
+    // 已是合法 id（sn- 开头）直接透传
+    if (/^sn-[a-z0-9.\-]+$/i.test(raw)) return raw;
+
+    // 已在上游目录里的 id 直接透传
+    var cat = loadCatalog(a);
+    if (cat && cat.models) {
+      for (var i = 0; i < cat.models.length; i++) {
+        if (String(cat.models[i].id).toLowerCase() === raw.toLowerCase()) return cat.models[i].id;
+      }
     }
-    return m;
+
+    // 常见别名归一化
+    if (k.indexOf("deepseek") >= 0) return "sn-deepseek-v4-1-flash-1017";
+    if (k.indexOf("qwen") >= 0) return "sn-qwen4-max";
+    if (k.indexOf("kimi") >= 0) return "sn-kimi-k3-1-pro";
+    if (k.indexOf("sensenova") >= 0 || k.indexOf("nova") >= 0) return "sn-sensenova-6-8-flash";
+    if (k.indexOf("glm") >= 0) return "sn-glm-5-3-flash";
+    if (k.indexOf("raccoon") >= 0 || k.indexOf("office") >= 0) return "raccoon-090dd3";
+
+    // 认不出来就用默认模型，避免上游 400 model unsupport
+    return DEFAULT_MODEL;
   }
 
   /* ============ 签到 ============ */
@@ -367,7 +391,9 @@
     getCatalog: getCatalog,
     mapModel: mapModel,
     FALLBACK_MODELS: FALLBACK_MODELS,
+    DEFAULT_MODEL: DEFAULT_MODEL,
     jsonResp: jsonResp,
+    rawResp: rawResp,
     errResp: errResp,
     LLM: LLM,
     runCheckinAll: runCheckinAll,

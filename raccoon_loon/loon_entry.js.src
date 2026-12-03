@@ -172,41 +172,68 @@
     core.ensureToken(acct, false, function (e, token) {
       if (e) return core.errResp(401, "小浣熊代理[" + acct.name + "]: " + e.message);
 
-      // ★ Loon 关键限制：request 脚本官方只支持改 url / headers / 回假响应，
-      //   **不支持改请求体**（Surge 可以）。所以这里 body 原样透传，
-      //   模型名归一化不在这里做 —— 改为：
-      //     a) /v1/models 返回真实模型 id，客户端直接选真 id；
-      //     b) 对常见别名，用 [Rewrite] 段的 url.replace 不动 body 也无法改 model，
-      //        故仅在 body 里检测到别名时给出明确错误提示，引导用户用真 id。
-      //   这样既不冒险依赖未文档化的 body 改写，又不会静默失败。
-
       var rawBody = "";
       try { rawBody = typeof $request.body === "string" ? $request.body : ""; } catch (err) {}
 
-      var modelWarn = "";
-      if (rawBody) {
-        try {
-          var j = JSON.parse(rawBody);
-          var asked = j && j.model;
-          if (asked) {
-            var mapped = core.mapModel(acct, asked);
-            if (mapped !== asked) {
-              // 别名无法在 Loon 侧改写 body，只能提示（不阻断，让上游裁决）
-              modelWarn = "（模型别名 " + asked + " 建议改用 " + mapped + "）";
-              log("模型别名未改写：" + asked + " -> " + mapped + modelWarn);
-            }
-          }
-        } catch (err2) { /* 非 JSON body 原样透传 */ }
-      }
-
-      $done({
-        url: core.LLM + "/chat/completions",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "*/*",
-          Authorization: "Bearer " + token
+      // 模型别名归一化：Loon request 脚本改不了 body，这里重写 JSON 后自己转发
+      var isStream = false;
+      try {
+        var j = JSON.parse(rawBody);
+        isStream = !!j.stream;
+        if (j && j.model) {
+          var mapped = core.mapModel(acct, j.model);
+          if (mapped !== j.model) { j.model = mapped; rawBody = JSON.stringify(j); }
         }
-      });
+      } catch (err2) { /* 非 JSON，原样透传 */ }
+
+      // 自己请求上游，再回假响应 —— 不依赖 Loon 的 $done({url}) 改写
+      $httpClient.post(
+        {
+          url: core.LLM + "/chat/completions",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            Authorization: "Bearer " + token
+          },
+          body: rawBody,
+          timeout: 120000
+        },
+        function (err3, resp, data) {
+          if (err3) return core.errResp(502, "上游请求失败: " + err3);
+          var status = resp ? resp.status : 502;
+          var body = String(data == null ? "" : data);
+          if (isStream && status === 200) body = sseToJson(body, acct);
+          core.rawResp(status, body);
+        }
+      );
+    });
+  }
+
+  // 上游若返回 SSE，尽量转成标准 chat.completion JSON
+  function sseToJson(raw, acct) {
+    var text = String(raw || "");
+    if (text.charAt(0) !== "d" && text.indexOf("data:") !== 0) return text;
+    var content = "", model = "", id = "chatcmpl-raccoon", created = Math.floor(Date.now() / 1000);
+    var lines = text.split(/\r?\n/);
+    for (var i = 0; i < lines.length; i++) {
+      var ln = lines[i];
+      if (ln.indexOf("data:") !== 0) continue;
+      var payload = ln.slice(5).trim();
+      if (!payload || payload === "[DONE]") continue;
+      try {
+        var o = JSON.parse(payload);
+        if (o.id) id = o.id;
+        if (o.model) model = o.model;
+        if (o.created) created = o.created;
+        var ch = o.choices && o.choices[0];
+        if (ch && ch.delta && typeof ch.delta.content === "string") content += ch.delta.content;
+        else if (ch && ch.message && typeof ch.message.content === "string") content += ch.message.content;
+      } catch (e) {}
+    }
+    return JSON.stringify({
+      id: id, object: "chat.completion", created: created, model: model || "raccoon",
+      choices: [{ index: 0, message: { role: "assistant", content: content }, finish_reason: "stop" }],
+      usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 }
     });
   }
 
