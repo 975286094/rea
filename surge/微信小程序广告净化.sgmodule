@@ -1,0 +1,23 @@
+#!name=微信小程序广告净化
+#!desc=拦截微信广告素材桶 / 小程序广告接口 / 曝光上报，并递归净化业务 JSON 里的广告字段。补齐「广告平台拦截器」「广告联盟去广告」够不到的微信自有通道。原生 5 秒封面广告容器走 MMTLS 加密，代理层无法消除，详见 README。
+#!author=小雅
+#!homepage=https://github.com/975286094/rea/tree/main/surge
+#!category=AdBlock
+#!tag=微信小程序, 去广告, Surge
+#!system=ios
+
+[MITM]
+hostname = %APPEND% wximg.wxs.qq.com, api.hellobike.com, *.chelaile.net.cn, atrace.chelaile.net.cn, cdn.web.chelaile.net.cn
+
+[Rule]
+# 精确兜底：仅在 MITM 解密后 URL 可见时生效，不整域封 wximg（避免误伤正常图片与关闭按钮）
+URL-REGEX,^https?://wximg\.wxs\.qq\.com/141/20204/snscosdownload/,REJECT-TINYGIF
+URL-REGEX,^https?://wximg\.wxs\.qq\.com/[^\s]*[?&]posid=[^&#]+,REJECT-TINYGIF
+URL-REGEX,^https?://api\.hellobike\.com/api\?adx\.ssp\.show,REJECT-TINYGIF
+URL-REGEX,^https?://[^\s]*chelaile\.net\.cn/goocity/flowPos/listByPos,REJECT-TINYGIF
+
+[Script]
+# 同一份 JS 挂两条，靠 $script.type 分发。改行为请编辑 argument（mode=off|normal|aggressive）
+微信小程序广告-请求 = type=http-request,pattern=^https?://(?:[^/]*\.)?(?:wximg\.wxs\.qq\.com|wxs\.qq\.com|api\.hellobike\.com|chelaile\.net\.cn|ugdtimg\.com|pgdt\.gtimg\.cn|qzs\.gdtimg\.com|ad\.qq\.com|sdk\.e\.qq\.com|gdt\.qq\.com|lf-cdn-tos\.bytescm\.com|pglstatp-toutiao\.com|mobads\.baidu\.com)(?:[/:?]|$)|^https?://[^\s]*?(?:[?&]posid=|adx\.ssp\.|/goocity/flowPos/|/wxad/|/mmad/),script-path=https://raw.githubusercontent.com/975286094/rea/main/surge/wxad-blocker.js?v=1,timeout=10,argument=mode=normal&log=0&gif=1
+
+微信小程序广告-响应 = type=http-response,pattern=^https?://(?:[^/]*\.)?(?:api\.hellobike\.com|chelaile\.net\.cn|wximg\.wxs\.qq\.com|gdt\.qq\.com|ad\.qq\.com)(?:[/:?]|$),requires-body=true,max-size=1048576,script-path=https://raw.githubusercontent.com/975286094/rea/main/surge/wxad-blocker.js?v=1,timeout=10,argument=mode=normal&log=0&gif=1
