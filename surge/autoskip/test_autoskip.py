@@ -17,12 +17,17 @@ class TestConfig(unittest.TestCase):
         self.assertTrue(c.safety['dry_run'])
 
     def test_set_skip_xy_roundtrip(self):
+        import tempfile
         c = m.Config()
-        old = c.skip_xy
-        old_note = c.data['tap']['skip_button'].get('note')
-        c.set_skip_xy(123, 456, 'test')
-        self.assertEqual(c.skip_xy, (123, 456))
-        c.set_skip_xy(*old, old_note)
+        with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False, encoding='utf-8') as tf:
+            json.dump(c.data, tf, ensure_ascii=False)
+            tmp = tf.name
+        try:
+            c2 = m.Config(tmp)
+            c2.set_skip_xy(123, 456, 'test')
+            self.assertEqual(c2.skip_xy, (123, 456))
+        finally:
+            os.unlink(tmp)
 
 
 class TestCalibrate(unittest.TestCase):

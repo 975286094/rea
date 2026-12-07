@@ -9,14 +9,18 @@
   },
   "tap": {
     "skip_button": {
-      "x": -1,
-      "y": -1,
-      "note": "待填：从广告截图里「跳过」按钮的 bbox 中心。x=-1 时表示未校准，程序会拒绝点击。"
+      "x": 14885,
+      "y": 5429,
+      "note": "由截图 OCR「跳过」(跳过) 得到；归一化=(0.22713,0.08285) 左上原点；HID UInt16=(14885,5429)；逻辑点=(89,71)"
     },
     "tap_delay_after_trigger_sec": 0.8,
     "max_taps_per_ad": 3,
     "interval_between_taps_sec": 0.4,
-    "service_id": 257
+    "service_id": 257,
+    "skip_button_alt_logic": {
+      "x": 89,
+      "y": 71
+    }
   },
   "safety": {
     "require_pairing_file": true,

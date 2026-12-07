@@ -43,11 +43,12 @@ CONFIG_PATH = os.path.join(HERE, 'config.json')
 # ---------------------------------------------------------------------------
 class Config:
     def __init__(self, path=CONFIG_PATH):
+        self.path = path
         with open(path, encoding='utf-8') as f:
             self.data = json.load(f)
 
     def save(self):
-        with open(CONFIG_PATH, 'w', encoding='utf-8') as f:
+        with open(self.path, 'w', encoding='utf-8') as f:
             json.dump(self.data, f, ensure_ascii=False, indent=2)
 
     @property
@@ -81,6 +82,11 @@ class Config:
         self.data['tap']['skip_button']['y'] = int(y)
         if note:
             self.data['tap']['skip_button']['note'] = note
+        self.save()
+
+    def set_skip_alt(self, x, y):
+        """逻辑点备选坐标，HID UInt16 点击偏移时供人工切换。"""
+        self.data.setdefault('tap', {})['skip_button_alt_logic'] = {'x': int(x), 'y': int(y)}
         self.save()
 
 
@@ -152,6 +158,11 @@ class Calibrate:
         return cx, cy, label, raw
 
     @staticmethod
+    def to_top_left(cx, cy_bottom):
+        """apple-vision bbox 是归一化 + 左下原点；HID/屏幕用左上原点。"""
+        return cx, 1.0 - cy_bottom
+
+    @staticmethod
     def _bbox_center(bbox):
         """兼容 [x,y,w,h]、{x,y,width,height}、[[x1,y1]...] 等 bbox 形态。"""
         try:
@@ -181,11 +192,43 @@ class Calibrate:
             print('[calibrate] 未在截图里识别到「跳过/关闭」文字。OCR 全文：')
             print(json.dumps(ocr, ensure_ascii=False)[:1500])
             return False
-        cx, cy, label, raw = found
-        self.cfg.set_skip_xy(round(cx), round(cy), f'由截图 OCR 识别「{label}」({raw}) 得到')
-        print(f'[calibrate] 识别到「{label}」= {raw}，跳过按钮中心 = ({round(cx)}, {round(cy)})')
-        print(f'[calibrate] 已写入 {CONFIG_PATH}')
+        cx, cy_bottom, label, raw = found
+        # apple-vision bbox 为归一化左下原点；转左上原点
+        cx_n, cy_n = self.to_top_left(cx, cy_bottom)
+        # HID 报告坐标是 UInt16 (0..65535)，归一化映射到整屏，与机型/缩放无关
+        u16_x, u16_y = round(cx_n * 65535), round(cy_n * 65535)
+        # 逻辑点备选（iPhone 17 Pro 逻辑分辨率约 393x852）
+        lx, ly = round(cx_n * 393), round(cy_n * 852)
+        note = (f'由截图 OCR「{label}」({raw}) 得到；归一化=({cx_n:.5f},{cy_n:.5f}) '
+                f'左上原点；HID UInt16=({u16_x},{u16_y})；逻辑点=({lx},{ly})')
+        self.cfg.set_skip_xy(u16_x, u16_y, note)
+        self.cfg.set_skip_alt(lx, ly)
+        print(f'[calibrate] 识别到「{label}」= {raw}')
+        print(f'[calibrate] 归一化左上原点=({cx_n:.5f},{cy_n:.5f})')
+        print(f'[calibrate] 已写入 HID UInt16 坐标=({u16_x},{u16_y})（默认）')
+        print(f'[calibrate] 逻辑点备选=({lx},{ly})（若默认点击偏移，用这个）')
+        print(f'[calibrate] 已写入 {self.cfg.path}')
         return True
+        """兼容 [x,y,w,h]、{x,y,width,height}、[[x1,y1]...] 等 bbox 形态。"""
+        try:
+            if isinstance(bbox, dict):
+                x = float(bbox.get('x', bbox.get('left', 0)))
+                y = float(bbox.get('y', bbox.get('top', 0)))
+                w = float(bbox.get('width', bbox.get('w', 0)))
+                h = float(bbox.get('height', bbox.get('h', 0)))
+            elif isinstance(bbox, (list, tuple)) and len(bbox) >= 4:
+                if isinstance(bbox[0], (list, tuple)):
+                    xs = [float(p[0]) for p in bbox]
+                    ys = [float(p[1]) for p in bbox]
+                    return sum(xs) / len(xs), sum(ys) / len(ys)
+                x, y, w, h = [float(v) for v in bbox[:4]]
+            else:
+                return None, None
+            return x + w / 2, y + h / 2
+        except Exception:
+            return None, None
+
+    # run() 定义在 find_skip 之后（见上方），此处文件结束。
 
 
 # ---------------------------------------------------------------------------
@@ -302,7 +345,7 @@ class Actuator:
 def doctor(cfg, trig, act):
     print('=== 自动跳过器自检 ===')
     x, y = cfg.skip_xy
-    print(f'配置文件: {CONFIG_PATH}')
+    print(f'配置文件: {cfg.path}')
     print(f'启用: {cfg.enabled}')
     print(f'跳过坐标: ({x}, {y}) {"[已校准]" if x >= 0 and y >= 0 else "[未校准]"}')
     print(f'Surge 控制器: {cfg.paths.get("surge_controller")} -> '

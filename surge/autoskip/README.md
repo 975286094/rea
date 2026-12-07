@@ -8,17 +8,15 @@
 
 ## 你现在要补的两步（补完就能跑）
 
-### 第 1 步：放截图，我校准坐标
+### 第 1 步：截图校准 —— ✅ 已完成
 
-把微信广告页截图放到 `/var/minis/attachments/`，文件名随意（如 `ad.png`），然后告诉我，我执行：
+你发的广告截图（`photo_60BD8420.jpg`）已用 `apple-vision` OCR 识别，「跳过」按钮坐标已写入 `config.json`：
 
-```bash
-python3 /var/minis/workspace/wxad/autoskip/wechat_ad_autoskip.py calibrate /var/minis/attachments/ad.png
-```
+- 归一化位置（左上原点）：x=0.22713, y=0.08285（屏幕左上方，跟截图一致）
+- **HID UInt16 坐标（默认点击用）**：`(14885, 5429)` —— `cdtk-ctrl tap` 的原生单位（0..65535 映射整屏，与机型/缩放无关）
+- 逻辑点备选：`(89, 71)` —— 若默认点击位置偏移，把 `config.json` 的 `x/y` 换成这两个
 
-`apple-vision` 会 OCR 出「跳过/关闭」文字的 bbox 中心坐标，自动写进 `config.json`。校准后 `doctor` 会显示「已校准」。
-
-> 想自己来也行：把广告截图发我，我直接给坐标；或者你用任意截图工具量出「跳过」按钮中心的屏幕坐标（pts），手动填进 `config.json` 的 `tap.skip_button.x/y`。
+> 坐标单位说明：`cdtk-ctrl tap` 底层是 HID 报告，x/y 是 UInt16（0..65535）映射到整屏，不是逻辑点也不是物理像素。所以用归一化值最通用。实机点一次若偏了，切到逻辑点备选值再试。
 
 ### 第 2 步：放配对文件（无障碍触控的钥匙）
 
