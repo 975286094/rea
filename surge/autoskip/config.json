@@ -1,0 +1,32 @@
+{
+  "_说明": "微信广告自动跳过器配置。坐标单位=屏幕像素(pts)，用 apple-vision OCR 从截图读「跳过」按钮 bbox 后填入。",
+  "enabled": true,
+  "ad_trigger": {
+    "surge_keyword": "wximg.wxs.qq.com/141/20204/snscosdownload",
+    "poll_interval_sec": 0.5,
+    "debounce_sec": 2.0,
+    "log_lookback_lines": 400
+  },
+  "tap": {
+    "skip_button": {
+      "x": -1,
+      "y": -1,
+      "note": "待填：从广告截图里「跳过」按钮的 bbox 中心。x=-1 时表示未校准，程序会拒绝点击。"
+    },
+    "tap_delay_after_trigger_sec": 0.8,
+    "max_taps_per_ad": 3,
+    "interval_between_taps_sec": 0.4,
+    "service_id": 257
+  },
+  "safety": {
+    "require_pairing_file": true,
+    "require_surge_running": true,
+    "dry_run": true,
+    "note": "dry_run=true 时只打印将要点的坐标，不实际注入触控。校准完成后改 false。"
+  },
+  "paths": {
+    "pairing_file": "/var/minis/workspace/cdtk/pairing.plist",
+    "surge_controller": "http://127.0.0.1:6171",
+    "cdtk_ctrl": "/usr/local/bin/cdtk-ctrl"
+  }
+}
