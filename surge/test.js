@@ -164,6 +164,11 @@ it('aggressive 模式额外清掉整条广告卡片与弹窗键', function () {
   assert.strictEqual('popup' in o, false);
   assert.strictEqual(o.city, 'SZ');
 });
+it('自定义 keys 生效（含预检大小写）', function () {
+  var r = load({ argument: 'keys=myAd' }).api.Purifier.purify('{"myAd":1,"city":"SZ"}');
+  assert.strictEqual(r.changed, true);
+  assert.strictEqual('myAd' in JSON.parse(r.body), false);
+});
 it('深度/节点上限触发截断但不抛异常', function () {
   var deep = {}; var cur = deep;
   for (var i = 0; i < 30; i++) { cur.next = { ad: 1 }; cur = cur.next; }

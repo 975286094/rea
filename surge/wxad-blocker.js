@@ -287,7 +287,14 @@
 
     /** 轻量预检：响应里完全没有广告键字面量时直接放行，省掉 JSON.parse 开销。 */
     function precheck(body) {
-      return /"(ad|ads|banner|splash|popup|float|reward|interstitial|promotion|sponsor|gdt|adx|advert)/i.test(body);
+      if (/"(ad|ads|banner|splash|popup|float|reward|interstitial|promotion|sponsor|gdt|adx|advert)/i.test(body)) return true;
+      // 自定义 keys 也参与预检；用小写 body 比对，避免 keys=myAd 被大小写放行
+      var extra = Config.extraKeys();
+      var lowerBody = String(body).toLowerCase();
+      for (var i = 0; i < extra.length; i++) {
+        if (lowerBody.indexOf('"' + extra[i] + '"') >= 0) return true;
+      }
+      return false;
     }
 
     function purify(body) {

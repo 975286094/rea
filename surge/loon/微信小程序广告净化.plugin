@@ -1,0 +1,51 @@
+#!name = 微信小程序广告净化
+#!desc = 拦微信广告素材桶 / 小程序广告接口 / 曝光上报，并递归净化业务 JSON 里的广告字段。补齐「广告平台拦截器」够不到的微信自有通道。原生 5 秒封面广告容器走 MMTLS 加密，代理层无法消除，详见说明。
+#!author = 小雅
+#!homepage = https://github.com/975286094/rea/tree/main/surge
+#!icon =
+#!tag = 微信小程序, 去广告
+#!date = 2026-12-07
+
+# Loon 脚本契约（对照真实插件验证）：
+#   reject_img(200)  = 1x1 透明图，用于素材
+#   reject_dict(200) = 空 JSON {}，用于广告接口 / 上报
+#   http-response ... script-path=... 用于 JSON 递归净化
+# 微信核心域（servicewechat / api.weixin.qq.com / qlogo / tenpay）与广告组件
+# UI 素材（wxa.wxs.qq.com 的跳过/关闭按钮）不拦。
+
+[Rewrite]
+
+# > 微信广告素材桶（真机抓包：131 次全为广告素材，无正常图片）
+^https?://wximg\.wxs\.qq\.com/141/20204/snscosdownload/ - reject_img(200)
+^https?://wximg\.wxs\.qq\.com/[^\s]*[?&]posid=[^&#]+ - reject_img(200)
+
+# > 哈啰小程序广告位 / 弹窗
+^https?://api\.hellobike\.com/api\?adx\.ssp\.show - reject_dict(200)
+^https?://api\.hellobike\.com/api\?platform\.wx\.popup\.msg - reject_dict(200)
+^https?://api\.hellobike\.com/api\?homepage\.mini\.popup\.window - reject_dict(200)
+^https?://api\.hellobike\.com/api\?homepage\.recommend\.popUp - reject_dict(200)
+
+# > 曝光 / 点击 / 监控上报（返回 200 空响应，不 abort，避免重试风暴）
+^https?://[^\s]*adx\.ssp\.callback - reject_dict(200)
+^https?://[^\s]*/adreport - reject_dict(200)
+^https?://[^\s]*/adtrace - reject_dict(200)
+^https?://[^\s]*(?:wx_preloadAd|adAnalysis) - reject_dict(200)
+
+# > 车来了小程序广告接口
+^https?://[^\s]*chelaile\.net\.cn/goocity/flowPos/listByPos - reject_dict(200)
+^https?://cdn\.web\.chelaile\.net\.cn/info-flow/index\.html - reject_dict(200)
+^https?://[^\s]*chelaile\.net\.cn/(?:api/)?adpub - reject_dict(200)
+
+# > 优量汇 / 广点通广告 SDK
+^https?://(?:[^/]*\.)?ugdtimg\.com/ - reject_img(200)
+^https?://(?:[^/]*\.)?pgdt\.gtimg\.cn/ - reject_img(200)
+^https?://(?:[^/]*\.)?qzs\.gdtimg\.com/ - reject_img(200)
+^https?://sdk\.e\.qq\.com/ - reject_dict(200)
+
+[Script]
+
+# > 业务响应 JSON 递归净化（只清明确广告字段，保留关闭按钮/反馈图标/业务地址）
+http-response ^https?://(?:[^/]*\.)?(?:api\.hellobike\.com|chelaile\.net\.cn|wximg\.wxs\.qq\.com|gdt\.qq\.com|ad\.qq\.com)(?:[/:?]|$) script-path=https://raw.githubusercontent.com/975286094/rea/main/surge/loon/wxad-loon-response.js, requires-body=true, timeout=10, argument=mode=normal&log=0&keys=, tag=微信小程序广告JSON净化
+
+[MITM]
+hostname = wximg.wxs.qq.com, api.hellobike.com, *.chelaile.net.cn, atrace.chelaile.net.cn, cdn.web.chelaile.net.cn, ugdtimg.com, pgdt.gtimg.cn, qzs.gdtimg.com, sdk.e.qq.com
