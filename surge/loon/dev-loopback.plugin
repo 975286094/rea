@@ -1,0 +1,23 @@
+#!name = 本机开发服务回环
+#!desc = 配置 [General] 中添加参数 include-tun，让指定 IPv4 网段进入 Loon 的 TUN；配合 [IP Rewrite] reflect 把发往 10.7.0.1 的流量回注本机协议栈，用于 iOS 单机本地开发服务回环。参考文档：https://nsloon.app/docs/General/#include-tun
+#!icon = https://raw.githubusercontent.com/975286094/rea/main/surge/loon/dev-loopback.png
+#!author = bb（原始插件，ios151/Rewrite）
+#!homepage = https://nsloon.app/docs/General/#include-tun
+#!loon_version = 3.5.3(1007)
+#!date = 2026-12-10
+#!tag = 回环, 本地开发, CoreDevice
+
+# 备份自 ios151/Rewrite 的 dev-loopback.lpx，防止上游删库后无法使用。
+# 原文地址：https://raw.githubusercontent.com/ios151/Rewrite/refs/heads/main/dev-loopback/modules/dev-loopback.lpx
+# 原理：
+#   1. include-tun = 10.7.0.1/32  ——  Build 1007+ 新增，与 bypass-tun 相反，强制把这一个 IP 的流量纳入 TUN
+#   2. [IP Rewrite] 10.7.0.1 = reflect —— 仅限插件声明（主配置不支持），命中后交换源/目的 IP 回注本机协议栈，端口与载荷不变，先于规则/策略/MitM 短路
+#   3. ipv6-vif = off —— include-tun 只支持 IPv4，关掉 IPv6 虚拟接口避免干扰
+# 效果：App 沙盒内访问 10.7.0.1:<port> 被折回本机同端口的开发服务。
+
+[General]
+ipv6-vif = off
+include-tun = 10.7.0.1/32
+
+[IP Rewrite]
+10.7.0.1 = reflect
