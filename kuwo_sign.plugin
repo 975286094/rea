@@ -1,0 +1,19 @@
+#!name= 酷我音乐签到 + 助手面板
+#!desc= 酷我金币任务自动签到（7:15-23:15 每小时）+ 浏览器访问 360.com/kuwo 打开登录面板。首次导入后请先打开面板登录一次。
+#!author= @mcdasheng688 @General74110（原脚本）/ 小雅（整理）
+#!date= 2026-12-15
+#!loon_version= 3.5.1(983)
+
+[Argument]
+phone = input,"",tag=手机号,desc=用于面板登录；可留空，在面板内填写
+ocr = input,"",tag=OCR密钥,desc=验证码识别 API 密钥；留空走 ocr.space 免费额度
+notify = input,"1",tag=通知模式,desc=1=每轮通知；0=仅 23 点汇总
+
+[Script]
+# 定时签到：每小时 15 分跑一轮全部金币任务
+cron "15 7-23/1 * * *" then script("https://raw.githubusercontent.com/975286094/rea/main/kuwo_sign.js", {${phone}, ${ocr}, ${notify}}) with tag="酷我音乐签到", timeout=120
+# 登录面板：浏览器访问 360.com/kuwo 时由脚本返回面板页并接管 captcha/ocr/sms/login 接口
+request if ${url} ~= /360\.com[\/]kuwo/ then script("https://raw.githubusercontent.com/975286094/rea/main/kuwo_sign.js", {${phone}, ${ocr}, ${notify}}) with tag="酷我助手面板", timeout=60
+
+[MitM]
+hostname = 360.com, *.kuwo.cn
