@@ -27,19 +27,19 @@ Surge、Loon、Quantumult X、Stash 通用：把 Siri 的通用问答和画图�
 
 ### Surge 模块
 
-https://raw.githubusercontent.com/githubdulong/Script/master/BabyBackup/siri-llm/Siri.LLM.sgmodule
+https://raw.githubusercontent.com/975286094/rea/main/siri-llm/Siri.LLM.sgmodule
 
 ### Loon 插件
 
-https://raw.githubusercontent.com/githubdulong/Script/master/BabyBackup/siri-llm/Siri.LLM.lpx
+https://raw.githubusercontent.com/975286094/rea/main/siri-llm/Siri.LLM.lpx
 
 ### Quantumult X 远程重写
 
-https://raw.githubusercontent.com/githubdulong/Script/master/BabyBackup/siri-llm/Siri.LLM.quanx.conf
+https://raw.githubusercontent.com/975286094/rea/main/siri-llm/Siri.LLM.quanx.conf
 
 ### Stash 覆写
 
-https://raw.githubusercontent.com/githubdulong/Script/master/BabyBackup/siri-llm/Siri.LLM.stoverride
+https://raw.githubusercontent.com/975286094/rea/main/siri-llm/Siri.LLM.stoverride
 
 Surge 和 Stash 的脚本默认一天更新一次，想马上用新版，在工具里手动更新。
 
