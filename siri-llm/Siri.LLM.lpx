@@ -1,5 +1,6 @@
 #!name=Siri 大模型
-#!desc=把 Siri 的通用问答和画图改成用你自己的大模型，写作工具和视觉智能也一并接管，每一项都能单独开关。支持 Grok / Claude / GPT / Gemini / DeepSeek 和 OpenAI 兼容中转，设置面板里还能添加自己的服务商。密钥和模型名可以在插件参数里填，也可以在设置面板里改：iOS 设置 > 千问 > 反馈与申诉。
+#!desc=把 Siri 的通用问答和画图改成用你自己的大模型，写作工具和视觉智能也一并接管，支持 Grok / Claude / GPT / Gemini / DeepSeek 和 OpenAI 兼容中转。
+【使用方法】① 开启 MITM 并信任证书（本插件接管 prod-yabuli.qianwen.com / oauth2-open.qianwen.com / 阿里云图片域名）；② 安装后在 Loon 插件列表点开本插件填参数：Provider 选服务商、填对应 Key 和模型名（用中转就选 relay，填地址写到 /v1 为止 + Key + 模型名，中转格式不确定保持 openai）；③ 也可以不填参数直接用面板：iOS 设置 → 千问 → 反馈与申诉，浏览器会打开设置面板，模型/密钥/提示词/每项开关都在里面改；④ 画图：ImageProvider 填 grok/openai/gemini/relay，留空不画图；⑤ 改完保存，重启 Loon 或重载配置生效。Siri 直接提问即可验证。
 #!author=baby
 #!tag=AI
 #!system=ios
@@ -7,6 +8,18 @@
 #!homepage=https://github.com/githubdulong/Script/tree/master/BabyBackup/siri-llm
 #!icon=https://raw.githubusercontent.com/githubdulong/Script/master/BabyBackup/icons/siri-llm.png
 #!date=2026-12-15 17:37:46
+
+# ===========================================
+# 使用方法（速查）
+# 1. 先开启 Loon 的 MITM 并信任其 CA 证书，缺了这步不生效
+# 2. 填参数：点开本插件，Provider 选一家（grok/claude/openai/gemini/deepseek/relay），
+#    填对应密钥+模型名；用自建/第三方中转选 relay，RelayURL 写到 /v1 为止
+# 3. 不想填参数：装好后打开 iOS 设置 → 千问 → 反馈与申诉，浏览器自动开设置面板，
+#    所有配置都在面板里改（推荐，参数实时生效）
+# 4. 画图另配 ImageProvider（grok/openai/gemini/relay），留空=不画图
+# 5. 修改后重载配置生效；验证：直接唤起 Siri 提问
+# 详细文档：https://github.com/975286094/rea/tree/main/siri-llm/docs/USAGE.md
+# ===========================================
 
 [Argument]
 Provider = select,"grok","claude","openai","gemini","deepseek","relay",tag=[对话] 现在用哪一家,desc=grok: Grok（xAI）；claude: Claude（Anthropic）；openai: GPT（OpenAI）；gemini: Gemini（Google）；deepseek: DeepSeek；relay: 普通中转（OpenAI 兼容）；想换一家，只改这一项。
