@@ -1,12 +1,12 @@
-/* 小浣熊自动签到（纯 cron，不需要 MITM、不打开 app、不换号）
+/* 小浣熊自动签到 - 多账号版（纯 cron，不需要 MITM、不打开 app、不换号）
  * 机制：GET /api/web/office/v3/setting_info 时服务端按北京时间业务日幂等发放积分。
- * 凭据：$argument = phone=手机号&password=密码 （或 token=完整JWT）
- * token 缓存在 $persistentStore，exp 前 5 分钟自动 /refresh，无 refresh 则重新登录。
- * Loon 标准 API：$httpClient / $persistentStore / $notification / $done
+ * 凭据：$argument = accounts=名字:手机号:密码或JWT,名字2:手机号2:JWT2
+ *   - 第三段以 eyJ 开头视为 JWT token 直填（无需密码，如旧号）
+ *   - 否则视为密码（走登录，token 自动缓存 + /refresh 续期）
+ * 也兼容单账号 phone=&password=&token= 老写法。
  */
 var _A = (function (s) {
   var o = {};
-  // Loon 不同版本：$argument 可能是 "phone=x&password=y" 字符串，也可能是对象
   if (s && typeof s === "object") {
     for (var k in s) if (s.hasOwnProperty(k)) o[k] = String(s[k]);
     return o;
@@ -23,10 +23,29 @@ var _A = (function (s) {
 
 var AUTH = "https://xiaohuanxiong.com/api/web/auth/v1";
 var BASE = "https://xiaohuanxiong.com";
-var TS_KEY = "raccoon_sign_tokens";
+var TS_PREFIX = "raccoon_sign_tokens_";
 var ENC_KEY = "senseraccoon2023";
 
-/* ---------- AES-128-CFB（无 padding，iv 拼密文前 base64），等价 CryptoJS ---------- */
+/* 解析账号列表 */
+function parseAccounts() {
+  var out = [];
+  if (_A.accounts) {
+    String(_A.accounts).split(/[,，]/).forEach(function (seg, idx) {
+      var p = seg.split(":");
+      if (p.length < 3) return;
+      var name = p[0].trim(), phone = p[1].trim(), cred = p.slice(2).join(":").trim();
+      if (!phone || !cred) return;
+      out.push({ name: name || ("账号" + (idx + 1)), phone: phone, cred: cred,
+        token: cred.indexOf("eyJ") === 0 ? cred : "", password: cred.indexOf("eyJ") === 0 ? "" : cred });
+    });
+  } else if (_A.phone) {
+    out.push({ name: "主号", phone: _A.phone,
+      token: _A.token || "", password: _A.password || "", cred: _A.token || _A.password || "" });
+  }
+  return out;
+}
+
+/* ---------- AES-128-CFB（无 padding，iv 拼密文前 base64） ---------- */
 function gfMul(a, b) {
   var r = 0;
   while (b) {
@@ -147,14 +166,14 @@ function jwtExp(token) {
     return Number(JSON.parse(json).exp || 0) * 1000;
   } catch (e) { return 0; }
 }
-function loadTokens() {
-  try { return JSON.parse($persistentStore.read(TS_KEY) || "null"); } catch (e) { return null; }
+function loadTokens(acc) {
+  try { return JSON.parse($persistentStore.read(TS_PREFIX + acc.name) || "null"); } catch (e) { return null; }
 }
-function saveTokens(access, refresh) {
-  $persistentStore.write(JSON.stringify({ access: access, refresh: refresh || "", at: Date.now() }), TS_KEY);
+function saveTokens(acc, access, refresh) {
+  $persistentStore.write(JSON.stringify({ access: access, refresh: refresh || "", at: Date.now() }), TS_PREFIX + acc.name);
 }
 function http(method, url, body, headers, cb) {
-  var opt = { url: url, headers: headers || {}, timeout: 25 };
+  var opt = { url: url, headers: headers || {}, timeout: 25000, node: "DIRECT" };
   if (body !== undefined) opt.body = body;
   var fn = method === "POST" ? $httpClient.post : $httpClient.get;
   fn(opt, function (err, resp, data) {
@@ -166,44 +185,49 @@ function http(method, url, body, headers, cb) {
     cb(null, j.data !== undefined && j.data !== null ? j.data : j);
   });
 }
-function login(cb) {
-  if (!_A.phone || !_A.password) return cb(new Error("未配置 phone/password"), null);
+function login(acc, cb) {
+  if (!acc.phone || !acc.password) return cb(new Error("未配置手机号/密码"), null);
   var body = JSON.stringify({
     nation_code: _A.nation || "86",
-    phone: encryptField(_A.phone),
-    password: encryptField(_A.password)
+    phone: encryptField(acc.phone),
+    password: encryptField(acc.password)
   });
   http("POST", AUTH + "/login_with_password", body, { "Content-Type": "application/json" }, function (e, d) {
     if (e) return cb(e, null);
     if (!d || !d.access_token) return cb(new Error("登录失败"), null);
-    saveTokens(d.access_token, d.refresh_token);
+    saveTokens(acc, d.access_token, d.refresh_token);
     cb(null, d.access_token);
   });
 }
-function refresh(cb) {
-  var t = loadTokens();
-  if (!t || !t.refresh) return login(cb);
+function refresh(acc, cb) {
+  var t = loadTokens(acc);
+  if (!t || !t.refresh) return login(acc, cb);
   http("POST", AUTH + "/refresh", JSON.stringify({ refresh_token: t.refresh }),
     { "Content-Type": "application/json" }, function (e, d) {
-      if (e || !d || !d.access_token) return login(cb);
-      saveTokens(d.access_token, d.refresh_token || t.refresh);
+      if (e || !d || !d.access_token) return login(acc, cb);
+      saveTokens(acc, d.access_token, d.refresh_token || t.refresh);
       cb(null, d.access_token);
     });
 }
-function ensureToken(cb) {
-  if (_A.token) return cb(null, _A.token.replace(/^Bearer\s+/i, ""));
-  var t = loadTokens();
-  if (!t || !t.access) return login(cb);
-  var exp = jwtExp(t.access);
-  if (exp && exp < Date.now() + 300000) return refresh(cb);
+function ensureToken(acc, cb) {
+  // JWT 直填账号：检查过期，过期则提示重抓（无 refresh_token 无法续）
+  if (acc.token) {
+    var exp = jwtExp(acc.token);
+    if (exp && exp < Date.now() + 300000) return cb(new Error("直填 token 已过期，需重新抓取"), null);
+    return cb(null, acc.token.replace(/^Bearer\s+/i, ""));
+  }
+  var t = loadTokens(acc);
+  if (!t || !t.access) return login(acc, cb);
+  var e2 = jwtExp(t.access);
+  if (e2 && e2 < Date.now() + 300000) return refresh(acc, cb);
   cb(null, t.access);
 }
 
-/* ---------- 主流程：触发发放 → 核对今日账单 → 查余额 ---------- */
+/* ---------- 单账号签到 ---------- */
 function beijingToday() { return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10); }
-function run() {
-  ensureToken(function (e, token) {
-    if (e) return finish(false, "签到失败", e.message, "");
+function signOne(acc, cb) {
+  ensureToken(acc, function (e, token) {
+    if (e) return cb({ name: acc.name, ok: false, line: acc.name + " ✗ " + e.message });
     var h = { Accept: "application/json", Authorization: "Bearer " + token,
       "X-Client-Platform": "desktop-windows", "X-Client-Version": "v1.0.0", "X-Raccoon-Language": "zh" };
     http("GET", BASE + "/api/web/office/v3/setting_info", undefined, h, function (e1, info) {
@@ -211,28 +235,40 @@ function run() {
       var pts = info && info.daily_point_claim ? info.daily_point_claim.points : "?";
       http("GET", BASE + "/api/web/points/v1/bills?paging.limit=20&paging.offset=0", undefined,
         { Accept: "application/json", Authorization: "Bearer " + token }, function (e2, bills) {
-          var sum = 0, names = [], today = beijingToday();
-          var items = (bills && bills.items) || [];
+          var sum = 0, today = beijingToday(), items = (bills && bills.items) || [];
           for (var i = 0; i < items.length; i++) {
             var it = items[i], p = Number(it.points || 0);
-            if (p > 0 && String(it.created_at || "").slice(0, 10) === today) {
-              sum += p; names.push((it.event_name || "积分") + " +" + p);
-            }
+            if (p > 0 && String(it.created_at || "").slice(0, 10) === today) sum += p;
           }
           http("GET", BASE + "/api/web/points/v1/balance", undefined,
             { Accept: "application/json", Authorization: "Bearer " + token }, function (e3, bal) {
               var avail = bal ? Number(bal.available_points) : NaN;
-              var title = sum > 0 ? "小浣熊签到成功" : "小浣熊签到";
-              var sub = "今日 +" + sum + " · " + (isNaN(avail) ? "余额未知" : "余额 " + avail);
-              var body = "状态 " + st + " · 应发 " + pts + " 分" +
-                (names.length ? "；" + names.join("；") : "") +
-                (e1 ? "；发放接口: " + e1.message : "") +
-                (e2 ? "；账单: " + e2.message : "");
-              finish(sum > 0, title, sub, body);
+              var ok = sum > 0;
+              var line = acc.name + " " + (ok ? "✓" : "·") + " 今日+" + sum +
+                " · " + (isNaN(avail) ? "余额?" : "余额" + avail) +
+                " [" + st + "/" + pts + "]" + (e1 ? " 发放Err:" + e1.message : "");
+              cb({ name: acc.name, ok: ok, sum: sum, avail: avail, line: line });
             });
         });
     });
   });
+}
+
+/* ---------- 主流程：串行遍历账号 ---------- */
+function run() {
+  var accounts = parseAccounts();
+  if (!accounts.length) return finish(false, "小浣熊签到失败", "未配置账号", "请在插件参数 accounts 填 名字:手机号:密码/JWT");
+  var results = [], i = 0;
+  (function next() {
+    if (i >= accounts.length) {
+      var total = 0, okCnt = 0;
+      for (var k = 0; k < results.length; k++) { total += results[k].sum || 0; if (results[k].ok) okCnt++; }
+      var title = okCnt > 0 ? "小浣熊签到成功" : "小浣熊签到";
+      var sub = okCnt + "/" + accounts.length + " 号成功 · 共 +" + total;
+      return finish(okCnt > 0, title, sub, results.map(function (r) { return r.line; }).join("；"));
+    }
+    signOne(accounts[i], function (r) { results.push(r); i++; next(); });
+  })();
 }
 function finish(ok, title, sub, body) {
   console.log("[xhsb-sign] " + JSON.stringify({ ok: ok, title: title, sub: sub, body: body }));
